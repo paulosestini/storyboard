@@ -1,0 +1,12 @@
+{
+  "name": "storyboard",
+  "version": "0.2.0",
+  "description": "Plan changes with Claude as an interactive story of drafts and diagrams you annotate line by line before any code is written, or start from a code review and decide on each finding.",
+  "author": {
+    "name": "paulosestini",
+    "url": "https://github.com/paulosestini"
+  },
+  "homepage": "https://github.com/paulosestini/storyboard",
+  "repository": "https://github.com/paulosestini/storyboard",
+  "types": "./types/index.d.ts"
+}
