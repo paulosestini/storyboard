@@ -79,14 +79,18 @@ const PRESENT = {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function engine(on: any, opts: { disk?: Map<string, string>; sessionId?: string } = {}) {
+function engine(on: any, opts: { disk?: Map<string, string>; sessionId?: string; surfaces?: string[] } = {}) {
   const disk = opts.disk ?? new Map<string, string>()
   const sessionId = opts.sessionId ?? 'sess-1'
   const clock = mock.clock(on)
   const sent: string[] = []
   const writes: { path: string; text: string }[] = []
   on('command.register', () => ({ value: { command: 'storyboard' } }))
-  on('tool.register', (_: unknown, e: { name: string }) => ({ value: { tool: `mcp__storyboard__${e.name}` } }))
+  const tools: string[] = []
+  on('tool.register', (_: unknown, e: { name: string }) => {
+    tools.push(e.name)
+    return { value: { tool: `mcp__storyboard__${e.name}` } }
+  })
   const opens: { backgroundColor?: string }[] = []
   on('ui.open', (_: unknown, e: { backgroundColor?: string }) => {
     opens.push(e)
@@ -107,6 +111,7 @@ function engine(on: any, opts: { disk?: Map<string, string>; sessionId?: string 
   // The session's folder beside its transcript, and an in-memory disk shared across sessions.
   on('session.id', () => ({ value: sessionId }))
   on('session.info', () => ({ value: { transcriptPath: `/home/u/.claude/projects/proj/${sessionId}.jsonl` } }))
+  on('session.surfaces', () => ({ value: opts.surfaces ?? ['terminal'] }))
   on('fs.exists', (_: unknown, e: { path: string }) => ({
     value: disk.has(e.path) || [...disk.keys()].some(k => k.startsWith(`${e.path}/`)),
   }))
@@ -128,7 +133,7 @@ function engine(on: any, opts: { disk?: Map<string, string>; sessionId?: string 
   on('tool.call', () => ({ result: {} }))
   on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
   on('turn.complete', (_: unknown, e: { answer: string }) => ({ text: e.answer }))
-  return { sent, writes, clock, opens, disk }
+  return { sent, writes, clock, opens, disk, tools }
 }
 
 
@@ -653,15 +658,26 @@ test('a diagram is drawn as connected boxes; boxes, arrowheads and the arrow lis
   await ui.unmount()
 })
 
-test('desktop draws the diagram as SVG and lists its boxes and arrows to comment on', async ($, on) => {
-  engine(on)
+test('a session in the desktop app gets a notice instead of a storyboard', async ($, on) => {
+  const { sent, clock, tools } = engine(on, { surfaces: ['desktop'] })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ran = await run($, 'build a boids simulation')
+  expect(ran.text).toContain('works only in the Claude Code terminal')
+  await clock.advance(100)
+  // Nothing goes to Claude: no protocol, and no storyboard tools were registered.
+  expect(sent).toHaveLength(0)
+  expect(tools).toEqual([])
+  expect((await run($, 'review')).text).toContain('works only in the Claude Code terminal')
+})
+
+test('a remote app showing a terminal session is pointed at the terminal', async ($, on) => {
+  const { tools } = engine(on, { surfaces: ['terminal', 'desktop'] })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(tools).toEqual(['clarify', 'present', 'findings', 'verify'])
   await $.tool.call(PRESENT)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'd:arch' })
-  expect(await ui.find({ type: 'Svg' })).toBeDefined()
-  await none(ui, /press f/)
-  await must(ui, /Click a box or an arrow below to comment/)
+  await must(ui, /Storyboard is shown in the terminal this session runs in/)
+  expect(await ui.find({ type: 'Button', key: 'submit' })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -854,9 +870,9 @@ test('a review with nothing to fix closes without a turn, and reads as closed', 
 
 test('accept all recommendations fixes the undecided findings the recommended way', async ($, on) => {
   const { sent, clock } = engine(on, { disk: new Map([['src/pay.py', PAY]]) })
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await call($, FINDINGS)
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'accept-all' })
   await ui.press({ key: 'send-decisions' })
   await clock.advance(100)

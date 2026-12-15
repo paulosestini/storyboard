@@ -81,6 +81,15 @@ const setView = ($: EngineInterface, patch: Partial<View>) => update($, viewAtom
  * terminal wide, a cap the person's drag cannot pass either; `full` asks for the whole
  * window, which only the person's own command or press can earn (Escape leaves it).
  */
+/**
+ * Storyboard draws in the terminal only. A session started elsewhere (the desktop app)
+ * gets the command, which says so, and no tools; a terminal session that a remote app
+ * also shows works in the terminal, and the pane says so on the other surface.
+ */
+const hasTerminal = async ($: EngineInterface) => (await $.session.surfaces()).includes('terminal')
+const TERMINAL_ONLY =
+  'Storyboard works only in the Claude Code terminal (fullscreen layout). Run `claude` in a terminal and use /storyboard there.'
+
 function openPane($: EngineInterface, title: string, full = false) {
   // Transparent: the terminal's own background shows through, as it does behind the transcript.
   return $.ui.open({
@@ -510,10 +519,6 @@ function actions($: EngineInterface, isReadOnly = false): Actions {
       const next = list[Math.min(list.length - 1, Math.max(0, to))]
       if (next) await setView($, { finding: next.id, pinned: null })
     },
-    setDecision: async (id, decision, choice) => {
-      await setTriage($, id, t => ({ ...t, decision, choice: decision === 'fix' ? choice : null }))
-      await setView($, { finding: id, pinned: id })
-    },
     openComment: async id => {
       await flushComment($)
       const viewing = await read($, viewingAtom)
@@ -662,6 +667,8 @@ export const register: Register = on => {
       description: 'Plan a change with Claude as a story of drafts you review line by line; `review` reviews the code first (no request: reopen the pane)',
       argumentHint: '<what to build, with references> | review [what to look for] | full',
     })
+    // No terminal (the desktop app, a -p run): no tools for Claude to call, no pane to bring back.
+    if (!(await hasTerminal($))) return next(e)
     await $.tool.register(CLARIFY_SPEC)
     await $.tool.register(PRESENT_SPEC)
     await $.tool.register(FINDINGS_SPEC)
@@ -683,6 +690,7 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'storyboard' }, async ($, e) => {
+    if (!(await hasTerminal($))) return { text: TERMINAL_ONLY }
     const args = e.args.trim()
     const plan = await read($, planAtom)
     const sessionId = await $.session.id()
@@ -994,8 +1002,10 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const ui = withListButton($.ui.resolve(e) as unknown as Ctx['ui'], e.surface)
+    const ui = withListButton($.ui.resolve(e) as unknown as Ctx['ui'])
     const { Box, Text } = ui
+    // A remote app showing this terminal session: the storyboard is in the terminal.
+    if (e.surface !== 'terminal') return <Text dimColor>Storyboard is shown in the terminal this session runs in.</Text>
     const current = await read($, planAtom)
     const view = await read($, viewAtom)
     const viewing = await read($, viewingAtom)
@@ -1011,7 +1021,6 @@ export const register: Register = on => {
     ].sort((a, b) => a.seq - b.seq)
     const ctx: Ctx = {
       ui,
-      surface: e.surface,
       columns: Math.max(20, (e.props.bodyColumns ?? 80) - 1),
       plan,
       round: lastRound(plan),

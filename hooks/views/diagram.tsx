@@ -1,5 +1,4 @@
-import type { Diagram } from '../../types'
-import { diagramSvg, layoutDiagram, type Cell, type Layout } from '../layout'
+import { layoutDiagram, type Cell, type Layout } from '../layout'
 import { layers } from '../plan'
 import { isLocked, nodeLabel } from '../util'
 import { pendingNotes, type Ctx } from './common'
@@ -7,7 +6,7 @@ import { ActionBar, Composer, Hints, ICON, LinkRow, NoteRow, Section } from './k
 
 const edgeId = (from: string, to: string) => `${from}->${to}`
 
-/** A diagram: layered boxes on the terminal, SVG elsewhere; every box and arrow takes a note. */
+/** A diagram: layered boxes, as a list where they do not fit; every box and arrow takes a note. */
 export function DiagramView(ctx: Ctx) {
   const { Box, Text, Button } = ctx.ui
   const { round, view, act } = ctx
@@ -18,9 +17,8 @@ export function DiagramView(ctx: Ctx) {
   const notes = pendingNotes(ctx).filter(n => n.target.kind === 'diagram' && n.target.diagram === d.id)
   const noted = new Set(notes.map(n => (n.target.kind === 'diagram' ? n.target.element : '')))
   const locked = isLocked(ctx.plan, ctx.isReadOnly, 'review')
-  const laid = ctx.surface === 'terminal' ? layoutDiagram(d, ctx.columns - 1) : null
+  const laid = layoutDiagram(d, ctx.columns - 1)
   const rows = laid ? [] : layers(d)
-  const Svg = ctx.ui.Svg
   // A pick on an earlier or locked board would open no composer: none is shown as picked.
   const picked = locked ? null : view.element
   const pickedLabel =
@@ -45,15 +43,8 @@ export function DiagramView(ctx: Ctx) {
       rest: rest ? <Text dimColor>{rest}</Text> : '',
     })
   }
-  // Where the drawing does not fit: the terminal can widen; elsewhere the SVG is above.
-  const listIntro =
-    ctx.surface !== 'terminal'
-      ? locked
-        ? 'Its boxes and arrows:'
-        : 'Click a box or an arrow below to comment:'
-      : ctx.isFull
-        ? 'Too wide to draw; as a list:'
-        : 'Too wide to draw in the pane: press f for the full window. As a list:'
+  // Where the drawing does not fit: the full window may give it room.
+  const listIntro = ctx.isFull ? 'Too wide to draw; as a list:' : 'Too wide to draw in the pane: press f for the full window. As a list:'
 
   return (
     <Box flexDirection="column">
@@ -71,7 +62,6 @@ export function DiagramView(ctx: Ctx) {
       </Box>
 
       {Section(ctx, 'Diagram', locked ? undefined : 'click a box or an arrow to comment')}
-      {ctx.surface === 'desktop' && Svg ? <Svg source={diagramSvg(d)} alt={altText(d)} /> : null}
       {laid ? (
         <Box flexDirection="column">
           {Drawn(ctx, laid, picked, noted)}
@@ -141,10 +131,6 @@ export function DiagramView(ctx: Ctx) {
       {Hints(ctx, ['b story', locked ? '' : 'click again to unpick'])}
     </Box>
   )
-}
-
-function altText(d: Diagram): string {
-  return `${d.title}: ${d.edges.map(e => `${nodeLabel(d, e.from)} to ${nodeLabel(d, e.to)}`).join('; ') || d.nodes.map(n => n.label).join(', ')}`
 }
 
 /** The laid-out diagram, centered: boxes and their labels are buttons, as are arrowheads and arrow labels. */

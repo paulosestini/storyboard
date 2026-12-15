@@ -197,9 +197,6 @@ export function DraftView(ctx: Ctx) {
         <Code source={diff} format="diff" language={node.language ?? undefined} path={node.path} />
       ) : view.showDiff && before ? (
         <Text dimColor>No change since round {round.n - 1}.</Text>
-      ) : !Client ? (
-        // A surface without Client regions (VS Code, mobile): the draft to read; notes go on the whole file.
-        <Code source={node.draft} language={node.language ?? undefined} path={node.path} />
       ) : (
         <Client
           key={`lines:${node.id}`}
@@ -245,9 +242,7 @@ export function DraftView(ctx: Ctx) {
         Composer(ctx, { title: `Note on the whole file`, target: { kind: 'node', node: node.id } })
       ) : (
         <Box flexDirection="column">
-          <Text dimColor>
-            {Client ? 'Click a line to comment on it (drag or Shift-click for several), or:' : 'Notes go on the whole file:'}
-          </Text>
+          <Text dimColor>Click a line to comment on it (drag or Shift-click for several), or:</Text>
           <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
             <Button key="whole-note" label="+ Note on the whole file" onPress={() => act.openWholeNote()} />
             <Button

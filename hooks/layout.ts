@@ -1,6 +1,6 @@
 /**
  * Diagram layout: a layered graph drawing (Sugiyama-style) on a grid of terminal
- * cells, shared by the terminal (box-drawing characters) and the desktop (SVG).
+ * cells, drawn with box-drawing characters.
  *
  * 1. Layers: each box one layer below the deepest box pointing at it; an arrow
  *    that skips layers passes through a placeholder in each layer it crosses, and
@@ -485,43 +485,4 @@ function build(d: Diagram, o: Opts, maxWidth: number): Layout | null {
 
   const used = Math.max(width, ...grid.map(row => row.reduce((m, c, x) => (c.kind === 'space' ? m : x + 1), 0)))
   return { width: used, height, grid: grid.map(row => row.slice(0, used)), boxes, paths, labels, markers }
-}
-
-/** The same layout as SVG, for the desktop app. */
-export function diagramSvg(d: Diagram): string {
-  const laid = layoutDiagram(d, 240)
-  if (!laid) return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>'
-  const CW = 8
-  const CH = 18
-  const px = (x: number) => (x + 0.5) * CW
-  const py = (y: number) => (y + 0.5) * CH
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  const w = laid.width * CW
-  const h = laid.height * CH
-  const parts = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="system-ui, sans-serif" font-size="12">`,
-    `<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b93a7"/></marker></defs>`,
-  ]
-  for (const p of laid.paths) {
-    const dpath = p.points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${px(x)},${py(y)}`).join(' ')
-    parts.push(
-      `<path d="${dpath}" fill="none" stroke="#8b93a7" stroke-width="1.4" stroke-linejoin="round"${p.arrowEnd ? ' marker-end="url(#a)"' : ''}${p.arrowStart ? ' marker-start="url(#a)"' : ''}/>`,
-    )
-  }
-  for (const b of laid.boxes) {
-    parts.push(`<rect x="${px(b.x)}" y="${py(b.y)}" width="${(b.w - 1) * CW}" height="${(b.h - 1) * CH}" rx="8" fill="#5b8def22" stroke="#5b8def" stroke-width="1.4"/>`)
-    const cx = px(b.x) + ((b.w - 1) * CW) / 2
-    b.lines.forEach((line, i) =>
-      parts.push(`<text x="${cx}" y="${py(b.y + 1 + i) + 4}" text-anchor="middle" fill="#7f9ff0" font-weight="600">${esc(line)}</text>`),
-    )
-    if (b.sub) parts.push(`<text x="${cx}" y="${py(b.y + 1 + b.lines.length) + 4}" text-anchor="middle" fill="#8b93a7" font-size="10">${esc(b.sub)}</text>`)
-  }
-  for (const l of laid.labels) parts.push(`<text x="${l.x * CW}" y="${py(l.y) + 4}" fill="#8b93a7" font-size="11">${esc(l.text)}</text>`)
-  for (const [edge, letter] of laid.markers) {
-    const p = laid.paths.find(x => x.edge === edge && (x.arrowEnd || x.arrowStart))
-    const pt = p && (p.arrowEnd ? p.points[p.points.length - 1] : p.points[0])
-    if (pt) parts.push(`<text x="${px(pt[0]) + 6}" y="${py(pt[1]) - 4}" fill="#e0a050" font-size="11" font-weight="600">${letter}</text>`)
-  }
-  parts.push('</svg>')
-  return parts.join('')
 }

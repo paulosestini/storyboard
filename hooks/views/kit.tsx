@@ -3,7 +3,7 @@
  * a header with the phase stepper, titled sections, badges, a note composer,
  * the feedback bar and a row of key hints.
  */
-import type { ButtonProps, ElementChildren, RenderChildren, RenderSurface } from 'claude-code'
+import type { ButtonProps, ElementChildren, RenderChildren } from 'claude-code'
 import type { Change, NoteKind, NoteTarget } from '../../types'
 import { builtSummary } from '../plan'
 import { isApprovedPhase, plural } from '../util'
@@ -62,12 +62,10 @@ const textOf = (c: unknown): string =>
  * `ui.ListButton`: a row of a vertical list (a link to a file, an option to pick).
  * On the terminal it is drawn as a card, so the row under the pointer gets a bar at its
  * left and its text underlines, instead of the terminal inverting every colour in it.
- * Bracketed buttons and chips stay the engine's own `Button`. Elsewhere, the same.
+ * Bracketed buttons and chips stay the engine's own `Button`.
  */
-export function withListButton(ui: UI, surface: RenderSurface): UI {
-  const Native = ui.Button
-  if (surface !== 'terminal' || !Native) return { ...ui, ListButton: Native }
-  const { Box, Text } = ui
+export function withListButton(ui: UI): UI {
+  const { Box, Text, Button: Native } = ui
   const ListButton = (p: ButtonProps & ElementChildren) => {
     const kids = flat(p.children) as (string | El)[]
     const { children: _children, dimColor, hover, ...rest } = p
@@ -167,14 +165,13 @@ function stepHints(ctx: Ctx): string[] {
     s.hasFirst && !s.onFirst ? `c ${s.first.toLowerCase()}` : '',
     s.hasDrafts && s.onFirst ? `s ${s.drafts.toLowerCase()}` : '',
     ctx.boards.length > 1 || ctx.isReadOnly ? 'l storyboards' : '',
-    ctx.surface === 'terminal' ? (ctx.isFull ? 'f dock' : 'f full window') : '',
+    ctx.isFull ? 'f dock' : 'f full window',
   ]
 }
 
 /** Widens the pane to the whole window (the dock stops at 45% of the terminal), and back. */
 export function FullToggle(ctx: Ctx) {
   const { Button, Text } = ctx.ui
-  if (ctx.surface !== 'terminal') return null
   return (
     <Button key="full" hotkey="f" plain onPress={() => ctx.act.setFull(!ctx.isFull)}>
       <Text color="suggestion">{ctx.isFull ? '⤡ Dock' : '⤢ Full window'}</Text>

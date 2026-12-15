@@ -6,6 +6,8 @@ You describe what you want. Claude clarifies it with you in a side pane, then pr
 
 It can also start from a code review: Claude shows its findings, you decide on each one, and the fixes are planned the same way.
 
+Storyboard runs in the Claude Code terminal. In the desktop app, `/storyboard` says so and does nothing else.
+
 ## Install
 
 Storyboard is a single plugin, not a marketplace. Clone it into your personal skills directory, and Claude Code loads it at the start of every session, with no install step and no flag:

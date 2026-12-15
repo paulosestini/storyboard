@@ -1,6 +1,5 @@
-import type { RenderSurface } from 'claude-code'
 
-import type { Answer, Board, Note, NoteKind, NoteTarget, Phase, Plan, Round, Screen, Severity, Triage, TriageDecision, View } from '../../types'
+import type { Answer, Board, Note, NoteKind, NoteTarget, Phase, Plan, Round, Screen, Severity, Triage, View } from '../../types'
 
 /** The surface's element table, as `$.ui.resolve(e)` returns it. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -44,8 +43,6 @@ export type Actions = {
   openFinding: (id: string | null) => void
   /** The next (1) or previous (-1) finding of those shown. */
   moveFinding: (step: number) => void
-  /** Sets a finding's decision (null: undecided); `choice` is the fix option, kept only with `fix`. */
-  setDecision: (id: string, decision: TriageDecision | null, choice: string | null) => void
   /** Opens the comment composer on a finding, with its comment to edit. */
   openComment: (id: string) => void
   setCommentText: (text: string) => void
@@ -70,7 +67,6 @@ export type Actions = {
 
 export type Ctx = {
   ui: UI
-  surface: RenderSurface
   columns: number
   plan: Plan
   round: Round | undefined

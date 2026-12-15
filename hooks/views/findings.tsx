@@ -143,7 +143,7 @@ export function FindingsView(ctx: Ctx) {
       {Hints(ctx, [
         'click a finding to open it',
         'j/k next/previous',
-        !locked && ctx.ui.Client ? 'drag over its code to point at lines' : '',
+        locked ? '' : 'drag over its code to point at lines',
       ])}
     </Box>
   )
@@ -253,7 +253,7 @@ function Comment(ctx: Ctx, f: Finding, locked: boolean) {
 
 /** The open finding: its code, the case for it, and the decision. */
 function Card(ctx: Ctx, f: Finding, index: number, total: number, locked: boolean) {
-  const { Box, Text, Button, Markdown, Code, Client } = ctx.ui
+  const { Box, Text, Button, Markdown, Client } = ctx.ui
   const { act } = ctx
   const t = ctx.triage[f.id]
   const color = SEVERITY_COLOR[f.severity]
@@ -304,11 +304,7 @@ function Card(ctx: Ctx, f: Finding, index: number, total: number, locked: boolea
 
       {f.excerpt.length > 0 ? (
         <Box marginTop={1} flexDirection="column">
-          {Client ? (
-            <Client key={`lines:finding:${f.id}`} module="./lines.tsx" props={lines} />
-          ) : (
-            <Code source={f.excerpt.map(l => l.text).join('\n')} path={f.path} />
-          )}
+          <Client key={`lines:finding:${f.id}`} module="./lines.tsx" props={lines} />
         </Box>
       ) : (
         <Text color="warning" wrap="wrap">
@@ -355,11 +351,7 @@ function Card(ctx: Ctx, f: Finding, index: number, total: number, locked: boolea
       )}
 
       <Box marginTop={1} flexDirection="column">
-        {Client ? (
-          <Client key="choices" module="./choices.tsx" props={choices} />
-        ) : (
-          FallbackChoices(ctx, f, locked)
-        )}
+        <Client key="choices" module="./choices.tsx" props={choices} />
       </Box>
       {Comment(ctx, f, locked)}
       <Box flexDirection="row" columnGap={1} marginTop={1}>
@@ -371,44 +363,6 @@ function Card(ctx: Ctx, f: Finding, index: number, total: number, locked: boolea
           <Button key="finding-next" hotkey="j" variant={index < total - 1 ? 'primary' : undefined} dimColor={index === total - 1} label="Next ▶" onPress={() => act.moveFinding(1)} />
         )}
       </Box>
-    </Box>
-  )
-}
-
-/** Plain buttons where Client regions are not drawn (VS Code, mobile). */
-function FallbackChoices(ctx: Ctx, f: Finding, locked: boolean) {
-  const { Box, Text, Button, ListButton } = ctx.ui
-  const t = ctx.triage[f.id]
-  const recommended = recommendedOption(f)
-  return (
-    <Box flexDirection="column">
-      <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-        {(['fix', 'dismiss', 'later', 'discuss'] as const).map(d => {
-          const isOn = t?.decision === d
-          return (
-            <Button key={`dec:${f.id}:${d}`} plain onPress={() => !locked && ctx.act.setDecision(f.id, isOn ? null : d, isOn ? null : (t?.choice ?? null))}>
-              <Text color={isOn ? DECISION_COLOR[d] : undefined} bold={isOn}>
-                {isOn ? '◉' : '○'} {DECISION_LABEL[d]}
-              </Text>
-            </Button>
-          )
-        })}
-      </Box>
-      {f.options.map((o, k) => {
-        const isOn = t?.decision === 'fix' && t.choice === o.label
-        return (
-          <ListButton key={`fopt:${f.id}:${k}`} plain onPress={() => !locked && ctx.act.setDecision(f.id, 'fix', isOn ? null : o.label)}>
-            <Text wrap="wrap">
-              <Text color={isOn ? 'claude' : undefined} bold={isOn}>
-                {'  '}
-                {isOn ? '◉' : '○'} {o.label}
-              </Text>
-              {o.label === recommended ? <Text color="claude"> · recommended</Text> : ''}
-              {o.implication ? <Text dimColor> — {o.implication}</Text> : ''}
-            </Text>
-          </ListButton>
-        )
-      })}
     </Box>
   )
 }
