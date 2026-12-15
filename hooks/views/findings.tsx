@@ -181,14 +181,79 @@ function Row(ctx: Ctx, f: Finding) {
           ''
         )}
         {f.reply ? <Text color="claude"> · replied</Text> : ''}
+        {t?.text.trim() ? <Text color="suggestion"> · {ICON.note} comment</Text> : ''}
       </Text>
     ),
   })
 }
 
+/**
+ * Your comment on a finding: a button to write one, the composer, or the comment you
+ * saved with Edit and Remove. It goes to Claude with the decision.
+ */
+function Comment(ctx: Ctx, f: Finding, locked: boolean) {
+  const { Box, Text, Button, Input } = ctx.ui
+  const { act, view } = ctx
+  const t = ctx.triage[f.id]
+  const saved = t?.text.trim() ?? ''
+  const isDiscuss = t?.decision === 'discuss'
+  if (locked) {
+    return saved ? (
+      <Box marginTop={1}>
+        <Text wrap="wrap">
+          <Text color="suggestion">{ICON.note} You said: </Text>
+          {saved}
+        </Text>
+      </Box>
+    ) : null
+  }
+  if (view.commentFor === f.id) {
+    return (
+      <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} marginTop={1}>
+        <Text bold>{saved ? 'Edit your comment' : isDiscuss ? 'What do you want to discuss?' : 'Your comment'}</Text>
+        <Input
+          key="comment-text"
+          placeholder={isDiscuss ? 'Your doubt, or what you want Claude to check (Enter saves)' : 'Context, or a different fix (Enter saves)'}
+          value={view.commentText}
+          onInput={(text: string) => act.setCommentText(text)}
+          onSubmit={(text: string) => act.saveComment(text)}
+        />
+        <Box flexDirection="row" columnGap={1}>
+          <Button key="comment-save" variant="primary" label="Save comment" onPress={() => act.saveComment()} />
+          <Button key="comment-cancel" label="Cancel" onPress={() => act.cancelComment()} />
+        </Box>
+      </Box>
+    )
+  }
+  if (saved) {
+    return (
+      <Box flexDirection="column" marginTop={1}>
+        <Text wrap="wrap">
+          <Text color="suggestion">{ICON.note} Your comment: </Text>
+          {saved}
+        </Text>
+        <Box flexDirection="row" columnGap={1}>
+          <Button key={`comment-edit:${f.id}`} label="Edit" onPress={() => act.openComment(f.id)} />
+          <Button key={`comment-remove:${f.id}`} label="Remove" onPress={() => act.removeComment(f.id)} />
+        </Box>
+      </Box>
+    )
+  }
+  return (
+    <Box marginTop={1}>
+      <Button
+        key={`comment:${f.id}`}
+        variant={isDiscuss ? 'primary' : undefined}
+        label={isDiscuss ? '+ What do you want to discuss?' : '+ Comment'}
+        onPress={() => act.openComment(f.id)}
+      />
+    </Box>
+  )
+}
+
 /** The open finding: its code, the case for it, and the decision. */
 function Card(ctx: Ctx, f: Finding, index: number, total: number, locked: boolean) {
-  const { Box, Text, Button, Input, Markdown, Code, Client } = ctx.ui
+  const { Box, Text, Button, Markdown, Code, Client } = ctx.ui
   const { act } = ctx
   const t = ctx.triage[f.id]
   const color = SEVERITY_COLOR[f.severity]
@@ -296,25 +361,7 @@ function Card(ctx: Ctx, f: Finding, index: number, total: number, locked: boolea
           FallbackChoices(ctx, f, locked)
         )}
       </Box>
-      {!locked ? (
-        <Box marginTop={1}>
-          <Input
-            key={`tri-text:${f.id}`}
-            label="Comment"
-            placeholder={t?.decision === 'discuss' ? 'What do you want to discuss?' : 'Optional: context, or a different fix'}
-            value={t?.text ?? ''}
-            onInput={(text: string) => act.setTriageText(f.id, text)}
-            onSubmit={(text: string) => act.setTriageText(f.id, text)}
-          />
-        </Box>
-      ) : (
-        t?.text.trim() && (
-          <Text wrap="wrap">
-            <Text dimColor>You said: </Text>
-            {t.text}
-          </Text>
-        )
-      )}
+      {Comment(ctx, f, locked)}
       <Box flexDirection="row" columnGap={1} marginTop={1}>
         <Button key="finding-prev" hotkey="k" label="◀ Previous" dimColor={index === 0} onPress={() => act.moveFinding(-1)} />
         {/* On a decided finding kept only because you were on it, Next goes on to the undecided ones. */}

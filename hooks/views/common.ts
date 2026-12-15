@@ -46,7 +46,13 @@ export type Actions = {
   moveFinding: (step: number) => void
   /** Sets a finding's decision (null: undecided); `choice` is the fix option, kept only with `fix`. */
   setDecision: (id: string, decision: TriageDecision | null, choice: string | null) => void
-  setTriageText: (id: string, text: string) => void
+  /** Opens the comment composer on a finding, with its comment to edit. */
+  openComment: (id: string) => void
+  setCommentText: (text: string) => void
+  /** Saves the composer's text (or `text`) as the finding's comment; empty removes it. */
+  saveComment: (text?: string) => void
+  cancelComment: () => void
+  removeComment: (id: string) => void
   clearQuote: (id: string) => void
   setSeverityFilter: (filter: Severity | 'all') => void
   toggleUndecided: () => void

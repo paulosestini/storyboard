@@ -64,6 +64,8 @@ export const EMPTY_VIEW: View = {
   composeGeneral: false,
   finding: null,
   pinned: null,
+  commentFor: null,
+  commentText: '',
   severityFilter: 'all',
   undecidedOnly: false,
   showFiltered: false,

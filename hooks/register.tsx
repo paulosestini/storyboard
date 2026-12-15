@@ -280,10 +280,23 @@ const VIEW_ONLY = new Set<keyof Actions>([
 ])
 
 /**
+ * A comment typed but not saved is kept when you leave its finding or send: saved if it
+ * has text, else the composer just closes (the comment it was editing stays).
+ */
+async function flushComment($: EngineInterface) {
+  const view = await read($, viewAtom)
+  if (!view.commentFor) return
+  const text = view.commentText.trim()
+  if (text) await setTriage($, view.commentFor, t => ({ ...t, text }))
+  await setView($, { commentFor: null, commentText: '' })
+}
+
+/**
  * New filters on the findings: the finding you were on is no longer kept, and the open
  * one is the first shown, unless the one open is still there.
  */
 async function refilter($: EngineInterface, change: Partial<View>) {
+  await flushComment($)
   const viewing = await read($, viewingAtom)
   const plan = viewing?.plan ?? (await read($, planAtom))
   const view = { ...(await read($, viewAtom)), ...change, pinned: null }
@@ -476,8 +489,12 @@ function actions($: EngineInterface, isReadOnly = false): Actions {
     },
     cancelApprove: () => void setView($, { confirmApprove: false }),
 
-    openFinding: id => void setView($, { screen: 'findings', finding: id, pinned: id }),
+    openFinding: async id => {
+      await flushComment($)
+      await setView($, { screen: 'findings', finding: id, pinned: id })
+    },
     moveFinding: async step => {
+      await flushComment($)
       const viewing = await read($, viewingAtom)
       const plan = viewing?.plan ?? (await read($, planAtom))
       if (!plan.review) return
@@ -497,7 +514,22 @@ function actions($: EngineInterface, isReadOnly = false): Actions {
       await setTriage($, id, t => ({ ...t, decision, choice: decision === 'fix' ? choice : null }))
       await setView($, { finding: id, pinned: id })
     },
-    setTriageText: (id, text) => void setTriage($, id, t => ({ ...t, text })),
+    openComment: async id => {
+      await flushComment($)
+      const viewing = await read($, viewingAtom)
+      const triage = viewing?.triage ?? (await read($, triageAtom))
+      await setView($, { finding: id, pinned: id, commentFor: id, commentText: triage[id]?.text ?? '' })
+    },
+    setCommentText: commentText => void setView($, { commentText }),
+    saveComment: async text => {
+      const view = await read($, viewAtom)
+      if (!view.commentFor) return
+      const id = view.commentFor
+      await setTriage($, id, t => ({ ...t, text: (text ?? view.commentText).trim() }))
+      await setView($, { commentFor: null, commentText: '' })
+    },
+    cancelComment: () => void setView($, { commentFor: null, commentText: '' }),
+    removeComment: id => void setTriage($, id, t => ({ ...t, text: '' })),
     clearQuote: id => void setTriage($, id, t => ({ ...t, quote: null })),
     setSeverityFilter: severityFilter => void refilter($, { severityFilter }),
     toggleUndecided: async () => refilter($, { undecidedOnly: !(await read($, viewAtom)).undecidedOnly }),
@@ -565,6 +597,7 @@ function actions($: EngineInterface, isReadOnly = false): Actions {
       const plan = await read($, planAtom)
       const r = plan.review
       if (!r || isLocked(plan, false, 'triage')) return
+      await flushComment($)
       const triage = await read($, triageAtom)
       const count = (d: string) => r.findings.filter(f => triage[f.id]?.decision === d).length
       const text = decisionsMessage(plan, triage)

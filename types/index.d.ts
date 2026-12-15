@@ -225,6 +225,9 @@ export type View = {
    * not vanish under the pointer. Moving on or changing a filter lets it go.
    */
   pinned: string | null
+  /** The finding whose comment is being written or edited, and the text typed so far. */
+  commentFor: string | null
+  commentText: string
   severityFilter: Severity | 'all'
   undecidedOnly: boolean
   showFiltered: boolean
