@@ -90,7 +90,10 @@ export async function restore(host: Host, rt: Runtime): Promise<Saved | null> {
  */
 export async function resumeContext(host: Host, plan: Plan, earlier: Board[]): Promise<string> {
   const { agent } = host
-  const rules = plan.kind === 'review' ? reviewProtocol(agent, plan.request, earlier) : protocol(agent, plan.request || plan.title, earlier)
+  const rules =
+    plan.kind === 'review'
+      ? reviewProtocol(agent, plan.request, earlier)
+      : protocol(agent, plan.request || plan.title, earlier)
   const dir = await planDir(host, plan)
   const round = lastRound(plan)
   let file: string | null = null
@@ -131,7 +134,11 @@ export async function withExcerpts(host: Host, review: Review): Promise<Review> 
   for (const f of review.findings) {
     if (!texts.has(f.path)) texts.set(f.path, f.path ? await host.files.read(f.path) : null)
     const text = texts.get(f.path) ?? null
-    findings.push({ ...f, isFileRead: text !== null, excerpt: text !== null && f.line > 0 ? excerptOf(text, f.line, f.endLine) : [] })
+    findings.push({
+      ...f,
+      isFileRead: text !== null,
+      excerpt: text !== null && f.line > 0 ? excerptOf(text, f.line, f.endLine) : [],
+    })
   }
   return { ...review, findings }
 }
@@ -142,7 +149,8 @@ export function dismissedOf(all: Saved[]): Dismissed[] {
   for (const saved of all) {
     for (const f of saved.plan.review?.findings ?? []) {
       const t = saved.triage[f.id]
-      if (t?.decision === 'dismiss') out.push({ seq: saved.plan.seq, where: findingWhere(f, '-'), title: f.title, reason: t.text.trim() })
+      if (t?.decision === 'dismiss')
+        out.push({ seq: saved.plan.seq, where: findingWhere(f, '-'), title: f.title, reason: t.text.trim() })
     }
   }
   return out

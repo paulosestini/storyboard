@@ -1,6 +1,6 @@
-import { layers, layoutDiagram, type Cell, type Layout } from '../layout'
 import { isLocked, nodeLabel } from '../../core/util'
-import { pendingNotes, type Ctx } from '../context'
+import { type Ctx, pendingNotes } from '../context'
+import { type Cell, type Layout, layers, layoutDiagram } from '../layout'
 import { ActionBar, Composer, Hints, ICON, LinkRow, NoteRow, Section } from './kit'
 
 const edgeId = (from: string, to: string) => `${from}->${to}`
@@ -43,7 +43,9 @@ export function DiagramView(ctx: Ctx) {
     })
   }
   // Where the drawing does not fit: the full window may give it room.
-  const listIntro = ctx.isFull ? 'Too wide to draw; as a list:' : 'Too wide to draw in the pane: press f for the full window. As a list:'
+  const listIntro = ctx.isFull
+    ? 'Too wide to draw; as a list:'
+    : 'Too wide to draw in the pane: press f for the full window. As a list:'
 
   return (
     <Box flexDirection="column">
@@ -55,7 +57,12 @@ export function DiagramView(ctx: Ctx) {
         <Text wrap="wrap">
           <Text color={ctx.theme.accent}>◆ </Text>
           <Text bold>{d.title}</Text>
-          {round.changedIds.includes(d.id) && <Text color={ctx.theme.info} italic> · changed in round {round.n}</Text>}
+          {round.changedIds.includes(d.id) && (
+            <Text color={ctx.theme.info} italic>
+              {' '}
+              · changed in round {round.n}
+            </Text>
+          )}
         </Text>
         {d.caption && <Text dimColor>{d.caption}</Text>}
       </Box>
@@ -69,48 +76,63 @@ export function DiagramView(ctx: Ctx) {
             const id = edgeId(e.from, e.to)
             const isPicked = picked === id
             const mark = laid.markers.get(id)
-            return Arrow(id, isPicked, `${isPicked ? '▌' : ' '} ${mark ? `${mark} ` : ''}`, `${label(e.from)} → ${label(e.to)}`, e.label ? ` · ${e.label}` : '')
+            return Arrow(
+              id,
+              isPicked,
+              `${isPicked ? '▌' : ' '} ${mark ? `${mark} ` : ''}`,
+              `${label(e.from)} → ${label(e.to)}`,
+              e.label ? ` · ${e.label}` : '',
+            )
           })}
         </Box>
       ) : (
-        <Text dimColor wrap="wrap">{listIntro}</Text>
+        <Text dimColor wrap="wrap">
+          {listIntro}
+        </Text>
       )}
-      {!laid && rows.map((row, r) => {
-        const out = d.edges.filter(e => row.includes(e.from))
-        return (
-          <Box flexDirection="column">
-            <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-              {row.map(id => {
-                const node = d.nodes.find(n => n.id === id)!
+      {!laid &&
+        rows.map((row, r) => {
+          const out = d.edges.filter(e => row.includes(e.from))
+          return (
+            <Box flexDirection="column">
+              <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
+                {row.map(id => {
+                  const node = d.nodes.find(n => n.id === id)!
+                  const isPicked = picked === id
+                  return (
+                    <Box
+                      key={`box:${id}`}
+                      borderStyle="round"
+                      borderColor={isPicked ? ctx.theme.accent : noted.has(id) ? ctx.theme.info : ctx.theme.muted}
+                      paddingX={1}
+                      flexDirection="column"
+                    >
+                      <Button key={`node:${id}`} plain onPress={() => act.pickElement(isPicked ? null : id)}>
+                        <Text bold color={isPicked ? ctx.theme.accent : undefined}>
+                          {node.label}
+                        </Text>
+                        {noted.has(id) ? <Text color={ctx.theme.info}> {ICON.note}</Text> : ''}
+                      </Button>
+                      {node.group && <Text dimColor>{node.group}</Text>}
+                    </Box>
+                  )
+                })}
+              </Box>
+              {out.map(e => {
+                const id = edgeId(e.from, e.to)
                 const isPicked = picked === id
-                return (
-                  <Box
-                    key={`box:${id}`}
-                    borderStyle="round"
-                    borderColor={isPicked ? ctx.theme.accent : noted.has(id) ? ctx.theme.info : ctx.theme.muted}
-                    paddingX={1}
-                    flexDirection="column"
-                  >
-                    <Button key={`node:${id}`} plain onPress={() => act.pickElement(isPicked ? null : id)}>
-                      <Text bold color={isPicked ? ctx.theme.accent : undefined}>
-                        {node.label}
-                      </Text>
-                      {noted.has(id) ? <Text color={ctx.theme.info}> {ICON.note}</Text> : ''}
-                    </Button>
-                    {node.group && <Text dimColor>{node.group}</Text>}
-                  </Box>
+                const isBack = rows.findIndex(l => l.includes(e.to)) <= r
+                return Arrow(
+                  id,
+                  isPicked,
+                  `${isPicked ? '▌' : ' '} ${isBack ? '↺' : '↓'} `,
+                  `${label(e.from)} ─${e.label ? ` ${e.label} ` : ''}─▶ ${label(e.to)}`,
+                  '',
                 )
               })}
             </Box>
-            {out.map(e => {
-              const id = edgeId(e.from, e.to)
-              const isPicked = picked === id
-              const isBack = rows.findIndex(l => l.includes(e.to)) <= r
-              return Arrow(id, isPicked, `${isPicked ? '▌' : ' '} ${isBack ? '↺' : '↓'} `, `${label(e.from)} ─${e.label ? ` ${e.label} ` : ''}─▶ ${label(e.to)}`, '')
-            })}
-          </Box>
-        )
-      })}
+          )
+        })}
 
       {(!locked || notes.length > 0) && Section(ctx, 'Comment')}
       {locked ? null : picked ? (
@@ -158,22 +180,44 @@ function Drawn(ctx: Ctx, laid: Layout, picked: string | null, noted: Set<string>
               const isPicked = node !== '' && picked === node
               if (c.kind === 'space') return <Text>{text}</Text>
               if (c.kind === 'border' || c.kind === 'sub') {
-                const color = isPicked ? ctx.theme.accent : noted.has(node) ? ctx.theme.info : c.kind === 'border' ? ctx.theme.muted : undefined
-                return <Text color={color} dimColor={c.kind === 'sub' && !isPicked}>{text}</Text>
+                const color = isPicked
+                  ? ctx.theme.accent
+                  : noted.has(node)
+                    ? ctx.theme.info
+                    : c.kind === 'border'
+                      ? ctx.theme.muted
+                      : undefined
+                return (
+                  <Text color={color} dimColor={c.kind === 'sub' && !isPicked}>
+                    {text}
+                  </Text>
+                )
               }
               if (c.kind === 'label') {
                 return (
                   <Button key={c.line ? `node:${node}:${c.line}` : `node:${node}`} plain onPress={() => pick(node)}>
-                    <Text bold color={isPicked ? ctx.theme.accent : undefined}>{text}</Text>
+                    <Text bold color={isPicked ? ctx.theme.accent : undefined}>
+                      {text}
+                    </Text>
                   </Button>
                 )
               }
               const edge = c.edges?.[0] ?? ''
               const color = edgeColor(c)
-              if (c.kind === 'edge') return <Text color={color} dimColor={!color}>{text}</Text>
+              if (c.kind === 'edge')
+                return (
+                  <Text color={color} dimColor={!color}>
+                    {text}
+                  </Text>
+                )
               return (
                 <Button key={`${c.kind}:${edge}`} plain onPress={() => pick(edge)}>
-                  <Text color={color ?? (c.kind === 'marker' ? ctx.theme.info : undefined)} bold={c.kind !== 'elabel'} dimColor={c.kind === 'elabel' && !color} italic={c.kind === 'elabel'}>
+                  <Text
+                    color={color ?? (c.kind === 'marker' ? ctx.theme.info : undefined)}
+                    bold={c.kind !== 'elabel'}
+                    dimColor={c.kind === 'elabel' && !color}
+                    italic={c.kind === 'elabel'}
+                  >
                     {text}
                   </Text>
                 </Button>

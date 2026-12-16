@@ -1,6 +1,6 @@
-import { field } from '../fields'
 import { isLocked } from '../../core/util'
 import type { Ctx } from '../context'
+import { field } from '../fields'
 import { Hints, ICON, Section } from './kit'
 
 /** The clarification round: what the agent understood, one card per point, the decisions so far. */
@@ -55,9 +55,13 @@ export function ClarifyView(ctx: Ctx) {
               <Box flexDirection="column" marginTop={1}>
                 {p.options.map((o, k) => {
                   const isOn = a?.choice === o.label
-                  const isRecommended = p.recommendation !== null && p.recommendation.startsWith(o.label)
+                  const isRecommended = p.recommendation?.startsWith(o.label) ?? false
                   return (
-                    <ListButton key={`opt:${p.id}:${k}`} plain onPress={() => !locked && act.setAnswerChoice(p.id, o.label)}>
+                    <ListButton
+                      key={`opt:${p.id}:${k}`}
+                      plain
+                      onPress={() => !locked && act.setAnswerChoice(p.id, o.label)}
+                    >
                       <Text wrap="wrap">
                         <Text color={isOn ? ctx.theme.accent : undefined} bold={isOn}>
                           {isOn ? '◉ ' : '○ '}
@@ -73,7 +77,9 @@ export function ClarifyView(ctx: Ctx) {
             )}
             {p.recommendation && !p.options.some(o => p.recommendation!.startsWith(o.label)) && (
               <Text wrap="wrap">
-                <Text color={ctx.theme.accent} bold>{ctx.agent.name} suggests: </Text>
+                <Text color={ctx.theme.accent} bold>
+                  {ctx.agent.name} suggests:{' '}
+                </Text>
                 {p.recommendation}
               </Text>
             )}
@@ -103,7 +109,9 @@ export function ClarifyView(ctx: Ctx) {
       {Section(ctx, 'Send')}
       {locked ? (
         <Text dimColor italic>
-          {ctx.isReadOnly ? `An earlier ${plan.kind === 'review' ? 'review' : 'storyboard'}: read only.` : 'Answers sent.'}
+          {ctx.isReadOnly
+            ? `An earlier ${plan.kind === 'review' ? 'review' : 'storyboard'}: read only.`
+            : 'Answers sent.'}
         </Text>
       ) : (
         <Box flexDirection="column">
@@ -113,8 +121,19 @@ export function ClarifyView(ctx: Ctx) {
             </Text>
           )}
           <Box flexDirection="row" columnGap={1}>
-            <Button key="send-answers" variant="primary" label={`Send answers to ${ctx.agent.name}`} onPress={() => act.sendAnswers()} />
-            {ctx.round && <Button key="to-story" label={plan.kind === 'review' ? 'Back to the fixes' : 'Back to the drafts'} onPress={() => act.go('story')} />}
+            <Button
+              key="send-answers"
+              variant="primary"
+              label={`Send answers to ${ctx.agent.name}`}
+              onPress={() => act.sendAnswers()}
+            />
+            {ctx.round && (
+              <Button
+                key="to-story"
+                label={plan.kind === 'review' ? 'Back to the fixes' : 'Back to the drafts'}
+                onPress={() => act.go('story')}
+              />
+            )}
           </Box>
         </Box>
       )}

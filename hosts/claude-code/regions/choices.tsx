@@ -26,7 +26,11 @@ const DECISIONS = [
 
 const GAP = 3
 
-type Row = { kind: 'chips' } | { kind: 'label' } | { kind: 'option'; index: number } | { kind: 'impl'; index: number; text: string }
+type Row =
+  | { kind: 'chips' }
+  | { kind: 'label' }
+  | { kind: 'option'; index: number }
+  | { kind: 'impl'; index: number; text: string }
 
 /** Plain word wrap to `width` columns. */
 function wrap(text: string, width: number): string[] {
@@ -80,7 +84,8 @@ const Choices: ClientModule<DecisionPickerProps, State> = (props, surface) => {
     surface.setState({ decision: nextDecision, choice: nextChoice, seen })
     surface.post({ id: props.id, decision: nextDecision, choice: nextChoice })
   }
-  const pickDecision = (value: string) => (decision === value ? set(null, null) : set(value, value === 'fix' ? choice : null))
+  const pickDecision = (value: string) =>
+    decision === value ? set(null, null) : set(value, value === 'fix' ? choice : null)
   const pickOption = (index: number) => {
     const label = props.options[index]?.label ?? null
     if (decision === 'fix' && choice === label) set('fix', null)
@@ -106,7 +111,12 @@ const Choices: ClientModule<DecisionPickerProps, State> = (props, surface) => {
       if ((k === 'up' || k === 'down') && props.options.length > 0) {
         const at = props.options.findIndex(o => o.label === choice)
         const step = k === 'up' ? -1 : 1
-        const next = at < 0 ? (step > 0 ? 0 : props.options.length - 1) : Math.min(props.options.length - 1, Math.max(0, at + step))
+        const next =
+          at < 0
+            ? step > 0
+              ? 0
+              : props.options.length - 1
+            : Math.min(props.options.length - 1, Math.max(0, at + step))
         pickOption(next)
       }
     })
@@ -123,7 +133,12 @@ const Choices: ClientModule<DecisionPickerProps, State> = (props, surface) => {
                 const isOn = decision === d.value
                 return (
                   <Box key={`d-${d.value}`}>
-                    <Text color={isOn ? d.color : undefined} bold={isOn} dimColor={!isOn && decision !== null} hover={hover}>
+                    <Text
+                      color={isOn ? d.color : undefined}
+                      bold={isOn}
+                      dimColor={!isOn && decision !== null}
+                      hover={hover}
+                    >
                       {chipText(d)}
                     </Text>
                   </Box>

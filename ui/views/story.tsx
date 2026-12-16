@@ -13,13 +13,15 @@ export function Story(ctx: Ctx) {
   const chapter = chapters[index]!
   const prev = chapters[index - 1]
   const next = chapters[index + 1]
-  const focusable = chapter.focus.filter(id => round.nodes.some(n => n.id === id) || round.diagrams.some(d => d.id === id))
+  const focusable = chapter.focus.filter(
+    id => round.nodes.some(n => n.id === id) || round.diagrams.some(d => d.id === id),
+  )
 
   return (
     <Box flexDirection="column">
       {Section(ctx, 'Story', `chapter ${index + 1} of ${chapters.length}`)}
       <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-        {chapters.map((c, i) => (
+        {chapters.map((_, i) => (
           <Button key={`ch:${i}`} plain onPress={() => act.setChapter(i)}>
             <Text color={i === index ? ctx.theme.accent : undefined} dimColor={i > index} bold={i === index}>
               {i === index ? '●' : i < index ? '◉' : '○'}
@@ -51,11 +53,27 @@ export function Story(ctx: Ctx) {
       )}
 
       <Box flexDirection="row" flexWrap="wrap" columnGap={1} marginTop={1}>
-        <Button key="prev" hotkey="p" label="◀ Previous" dimColor={!prev} onPress={() => prev && act.setChapter(index - 1)} />
+        <Button
+          key="prev"
+          hotkey="p"
+          label="◀ Previous"
+          dimColor={!prev}
+          onPress={() => prev && act.setChapter(index - 1)}
+        />
         {next ? (
-          <Button key="next" hotkey="n" variant="primary" label={`Next: ${next.title} ▶`} onPress={() => act.setChapter(index + 1)} />
+          <Button
+            key="next"
+            hotkey="n"
+            variant="primary"
+            label={`Next: ${next.title} ▶`}
+            onPress={() => act.setChapter(index + 1)}
+          />
         ) : (
-          <Text dimColor> End of the story.{ctx.plan.phase === 'review' && !ctx.isReadOnly ? ' Review the files, then submit or approve.' : ''}</Text>
+          <Text dimColor>
+            {' '}
+            End of the story.
+            {ctx.plan.phase === 'review' && !ctx.isReadOnly ? ' Review the files, then submit or approve.' : ''}
+          </Text>
         )}
       </Box>
 

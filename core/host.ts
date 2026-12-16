@@ -3,7 +3,7 @@
  * here, so connecting another application means implementing this and an `AgentProfile`.
  */
 import type { AgentProfile } from './agent'
-import type { Answer, Board, BoardKind, Note, Plan, Saved, Triage } from './types'
+import type { Board, BoardKind, Note, Plan, Saved, Triage } from './types'
 
 /** One value of the session's state. `update` runs `fn` on the value as it is at that moment. */
 export type Slot<T> = {

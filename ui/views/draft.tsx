@@ -1,7 +1,16 @@
+import {
+  draftLines,
+  fileSpan,
+  type LineKind,
+  labelOf,
+  parseLine,
+  reanchor,
+  unifiedDiff,
+  unplacedLines,
+} from '../../core/plan'
 import type { Note, NoteResponse } from '../../core/types'
-import { draftLines, fileSpan, labelOf, parseLine, reanchor, unifiedDiff, unplacedLines, type LineKind } from '../../core/plan'
 import { isLocked } from '../../core/util'
-import { notesOnNode, type Ctx } from '../context'
+import { type Ctx, notesOnNode } from '../context'
 import type { LineRow, Tone } from '../elements'
 import { ActionBar, Badge, Bullet, Composer, Hints, ICON, NoteRow, Section } from './kit'
 
@@ -81,13 +90,27 @@ export function DraftView(ctx: Ctx) {
   }
   const placed = (locs ?? []).flatMap(l => (l?.exact ? [l.n] : []))
   const where =
-    node.change !== 'add' && placed.length > 0 ? `at lines ${Math.min(...placed)}–${Math.max(...placed)} of the file` : ''
+    node.change !== 'add' && placed.length > 0
+      ? `at lines ${Math.min(...placed)}–${Math.max(...placed)} of the file`
+      : ''
   const unplaced = unplacedLines(node)
   const rows = lines.flatMap((raw, i): LineRow[] => {
     const n = i + 1
     const { kind, text, at } = parseLine(raw)
     if (kind === 'hunk') {
-      return [{ line: 0, kind: 'hunk', text: `@@ ${locs ? `line ${at}` : `${at}`}${text ? ` · ${text}` : ''}`, no: '', mark: '', markColor: '', tone: '', flag: '', flagColor: '' }]
+      return [
+        {
+          line: 0,
+          kind: 'hunk',
+          text: `@@ ${locs ? `line ${at}` : `${at}`}${text ? ` · ${text}` : ''}`,
+          no: '',
+          mark: '',
+          markColor: '',
+          tone: '',
+          flag: '',
+          flagColor: '',
+        },
+      ]
     }
     const hasNote = notes.some(x => x.target.kind === 'lines' && n >= x.target.from && n <= x.target.to)
     const isTodo = /TODO\(draft\)/.test(text)
@@ -111,18 +134,35 @@ export function DraftView(ctx: Ctx) {
       {/* Navigation: back to the story, and through the files in order. */}
       <Box flexDirection="row" flexWrap="wrap" columnGap={1} marginTop={1}>
         <Button key="back" hotkey="b" label="‹ Story" onPress={() => act.go('story')} />
-        <Button key="prev-file" hotkey="p" label="◀" dimColor={!prevNode} onPress={() => prevNode && act.openNode(prevNode.id)} />
+        <Button
+          key="prev-file"
+          hotkey="p"
+          label="◀"
+          dimColor={!prevNode}
+          onPress={() => prevNode && act.openNode(prevNode.id)}
+        />
         <Text dimColor>
           file {index + 1} of {round.nodes.length}
         </Text>
-        <Button key="next-file" hotkey="n" label="▶" dimColor={!nextNode} onPress={() => nextNode && act.openNode(nextNode.id)} />
+        <Button
+          key="next-file"
+          hotkey="n"
+          label="▶"
+          dimColor={!nextNode}
+          onPress={() => nextNode && act.openNode(nextNode.id)}
+        />
       </Box>
 
       {/* Identity: badge, path, what changes. */}
       <Box flexDirection="column" marginTop={1}>
         <Text wrap="wrap">
           {Badge(ctx, node.change)} <Text bold>{node.path}</Text>
-          {round.changedIds.includes(node.id) && <Text color={ctx.theme.info} italic> · changed in round {round.n}</Text>}
+          {round.changedIds.includes(node.id) && (
+            <Text color={ctx.theme.info} italic>
+              {' '}
+              · changed in round {round.n}
+            </Text>
+          )}
         </Text>
         <Text italic>{node.title}</Text>
         {node.summary !== '' && <Text dimColor>{node.summary}</Text>}
@@ -196,7 +236,9 @@ export function DraftView(ctx: Ctx) {
       {Section(
         ctx,
         diff ? `Changes since round ${round.n - 1}` : 'Draft',
-        diff ? undefined : [`${lines.length} lines`, where, todos ? `${todos} open ${ICON.todo}` : ''].filter(Boolean).join(' · '),
+        diff
+          ? undefined
+          : [`${lines.length} lines`, where, todos ? `${todos} open ${ICON.todo}` : ''].filter(Boolean).join(' · '),
       )}
       {!diff && node.change !== 'add' && node.isFileRead === false && (
         <Text color={ctx.theme.warning} wrap="wrap">
@@ -205,13 +247,17 @@ export function DraftView(ctx: Ctx) {
       )}
       {!diff && unplaced > 0 && (
         <Text color={ctx.theme.warning} wrap="wrap">
-          {ICON.risk} {unplaced === 1 ? `1 line ${ctx.agent.name} quoted is` : `${unplaced} lines ${ctx.agent.name} quoted are`} not in the file word for word (maybe paraphrased), so {unplaced === 1 ? 'it has' : 'they have'} no line number.
+          {ICON.risk}{' '}
+          {unplaced === 1 ? `1 line ${ctx.agent.name} quoted is` : `${unplaced} lines ${ctx.agent.name} quoted are`} not
+          in the file word for word (maybe paraphrased), so {unplaced === 1 ? 'it has' : 'they have'} no line number.
         </Text>
       )}
       {before && (
         <Box flexDirection="row" columnGap={1}>
           <Button key="diff" hotkey="d" plain onPress={() => act.toggleDiff()}>
-            <Text color={ctx.theme.accent}>{view.showDiff ? '◉' : '○'} Show changes since round {round.n - 1}</Text>
+            <Text color={ctx.theme.accent}>
+              {view.showDiff ? '◉' : '○'} Show changes since round {round.n - 1}
+            </Text>
           </Button>
         </Box>
       )}
@@ -235,7 +281,13 @@ export function DraftView(ctx: Ctx) {
       {locked ? null : sel ? (
         Composer(ctx, {
           title: `Note on ${span(sel.from, sel.to)}`,
-          target: { kind: 'lines', node: node.id, from: sel.from, to: sel.to, quote: lines.slice(sel.from - 1, sel.to).join('\n') },
+          target: {
+            kind: 'lines',
+            node: node.id,
+            from: sel.from,
+            to: sel.to,
+            quote: lines.slice(sel.from - 1, sel.to).join('\n'),
+          },
         })
       ) : view.composeWhole ? (
         Composer(ctx, { title: `Note on the whole file`, target: { kind: 'node', node: node.id } })
@@ -254,7 +306,13 @@ export function DraftView(ctx: Ctx) {
         </Box>
       )}
       {notes.map(note =>
-        NoteRow(ctx, note, note.target.kind === 'lines' ? span(note.target.from, note.target.to) : 'whole file', 0, !locked),
+        NoteRow(
+          ctx,
+          note,
+          note.target.kind === 'lines' ? span(note.target.from, note.target.to) : 'whole file',
+          0,
+          !locked,
+        ),
       )}
 
       {ActionBar(ctx)}

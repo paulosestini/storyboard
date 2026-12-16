@@ -1,5 +1,5 @@
 import { mapRows } from '../../core/plan'
-import { notesOnNode, type Ctx } from '../context'
+import { type Ctx, notesOnNode } from '../context'
 import { Badge, ICON, LinkRow, Section } from './kit'
 
 /** The change map: diagrams, then files as a tree of "this changes because of that". */
@@ -13,8 +13,19 @@ export function ChangeMap(ctx: Ctx, focus: string[]) {
 
   const marks = (id: string, notes: number) => (
     <Text>
-      {notes > 0 && <Text color={ctx.theme.info}> {ICON.note}{notes}</Text>}
-      {changed.has(id) && <Text color={ctx.theme.info} italic> changed</Text>}
+      {notes > 0 && (
+        <Text color={ctx.theme.info}>
+          {' '}
+          {ICON.note}
+          {notes}
+        </Text>
+      )}
+      {changed.has(id) && (
+        <Text color={ctx.theme.info} italic>
+          {' '}
+          changed
+        </Text>
+      )}
       {ctx.built.includes(id) && <Text color={ctx.theme.success}> built</Text>}
       {ctx.visited.includes(id) && <Text dimColor> {ICON.viewed}</Text>}
     </Text>
@@ -79,7 +90,11 @@ export function ChangeMap(ctx: Ctx, focus: string[]) {
       {(round.quickFixes ?? []).length > 0 && Section(ctx, 'Quick fixes', `${round.quickFixes.length} · no draft`)}
       {(round.quickFixes ?? []).map(q => (
         <Text wrap="wrap">
-          <Text color={ctx.theme.success}>  {q.finding}</Text> <Text bold>{q.path}</Text>
+          <Text color={ctx.theme.success}>
+            {'  '}
+            {q.finding}
+          </Text>{' '}
+          <Text bold>{q.path}</Text>
           <Text dimColor> · {q.description}</Text>
         </Text>
       ))}

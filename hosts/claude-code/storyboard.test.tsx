@@ -5,7 +5,7 @@ import { field, forgetFields, startDrawing } from '../../ui/fields'
 import { layers, layoutDiagram } from '../../ui/layout'
 
 /** Picks draft lines `from`–`to` in a file's lines region: down on the first, drag, up on the last. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// The test kit's own types are generic over every surface.
 async function pick(ui: any, node: string, from: number, to = from, shift = false) {
   const at = { in: `lines:${node}`, button: 'left' as const, x: 3, ...(shift ? { shift: true as const } : {}) }
   await ui.pointer({ ...at, type: 'down', y: from - 1 })
@@ -72,14 +72,17 @@ const PRESENT = {
     {
       id: 'arch',
       title: 'Layers',
-      nodes: [{ id: 'dom', label: 'Domain' }, { id: 'ds', label: 'Datasource' }],
+      nodes: [
+        { id: 'dom', label: 'Domain' },
+        { id: 'ds', label: 'Datasource' },
+      ],
       edges: [{ from: 'dom', to: 'ds', label: 'uses' }],
     },
   ],
   story: [{ id: 'c1', title: 'The rule lives in the domain', narrative: 'Start here.', focus: ['domain-user'] }],
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// The test kit's own types are generic over every surface.
 function engine(on: any, opts: { disk?: Map<string, string>; sessionId?: string; surfaces?: string[] } = {}) {
   const disk = opts.disk ?? new Map<string, string>()
   const sessionId = opts.sessionId ?? 'sess-1'
@@ -137,15 +140,19 @@ function engine(on: any, opts: { disk?: Map<string, string>; sessionId?: string;
   return { sent, writes, clock, opens, disk, tools }
 }
 
-
 // ---------- helpers ----------
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// The test kit's own types are generic over every surface.
 type Any = any
 
 /** Runs `/storyboard <args>` from the composer. */
 const run = ($: Any, args: string): Promise<{ text?: string; context?: string[] }> =>
-  $.command.run({ command: 'storyboard', args, origin: { kind: 'composer' }, presentation: { layout: 'fullscreen', columns: 200 } })
+  $.command.run({
+    command: 'storyboard',
+    args,
+    origin: { kind: 'composer' },
+    presentation: { layout: 'fullscreen', columns: 200 },
+  })
 
 /** A main turn that starts and ends with an answer. */
 async function turn($: Any, turnId: string) {
@@ -233,7 +240,12 @@ test('a line note is sent, answered and approved; Claude implements from the con
     mode: 'patch',
     title: 'Deactivate users',
     changes: 'Raise DomainError.',
-    nodes: [{ ...PRESENT.nodes[0], draft: PRESENT.nodes[0]!.draft.replace('TODO(draft): which error?', 'raise DomainError(...)') }],
+    nodes: [
+      {
+        ...PRESENT.nodes[0],
+        draft: PRESENT.nodes[0]!.draft.replace('TODO(draft): which error?', 'raise DomainError(...)'),
+      },
+    ],
     noteResponses: [{ noteId: 'n1', status: 'addressed', reply: 'Now raises DomainError.' }],
   })
   await must(ui, /What changed in round 2/)
@@ -245,7 +257,9 @@ test('a line note is sent, answered and approved; Claude implements from the con
   await must(ui, /Approve round 2 and start implementing/)
   await ui.press({ key: 'approve-yes' })
   await clock.advance(100)
-  expect(writes.some(w => w.path === '/home/u/.claude/projects/proj/sess-1/storyboard/01-deactivate-users/approved-plan.md')).toBe(true)
+  expect(
+    writes.some(w => w.path === '/home/u/.claude/projects/proj/sess-1/storyboard/01-deactivate-users/approved-plan.md'),
+  ).toBe(true)
   // The drafts are in the conversation: the file is only a fallback.
   expect(sent.at(-1)).toContain('your drafts as last sent in this conversation')
   expect(sent.at(-1)).toContain('read it only if the rounds are no longer in your context')
@@ -436,7 +450,9 @@ test('a follow-up storyboard knows the earlier one, and the earlier one opens re
   expect(sent).toHaveLength(0)
   await clock.advance(100)
   expect(sent.at(-1)).toContain('add a deactivate-user use case')
-  expect(sent.at(-1)).toContain('in the same message as your first reads: ToolSearch `select:mcp__storyboard__clarify,mcp__storyboard__present`')
+  expect(sent.at(-1)).toContain(
+    'in the same message as your first reads: ToolSearch `select:mcp__storyboard__clarify,mcp__storyboard__present`',
+  )
   await $.tool.call(PRESENT)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'approve' })
@@ -461,7 +477,9 @@ test('a follow-up storyboard knows the earlier one, and the earlier one opens re
   expect(proto).toContain('read it unless it is still in this conversation')
 
   await $.tool.call({ ...PRESENT, title: 'Cart cleanup' })
-  expect(writes.some(w => w.path === '/home/u/.claude/projects/proj/sess-1/storyboard/02-cart-cleanup/round-1.json')).toBe(true)
+  expect(
+    writes.some(w => w.path === '/home/u/.claude/projects/proj/sess-1/storyboard/02-cart-cleanup/round-1.json'),
+  ).toBe(true)
   await must(ui, /Cart cleanup/)
 
   // The list, and #1 read-only: no note can be added there; back returns to where #2 was.
@@ -508,7 +526,9 @@ test('draft lines show where they go in the file', async ($, on) => {
     ],
   })
   // Claude hears about the line it did not copy verbatim, and the file it named wrong.
-  expect(result.result).toContain('1 existing or removed line(s) of node "domain-user" were not found in domain/user.py')
+  expect(result.result).toContain(
+    '1 existing or removed line(s) of node "domain-user" were not found in domain/user.py',
+  )
   expect(result.result).toContain('datasource/user.py (node "ds-user") could not be read')
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -537,7 +557,10 @@ test('draft lines show where they go in the file', async ($, on) => {
 test('lines: drag, shift-click, click again to clear; Cancel and Add clear the highlight', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.tool.call({ ...PRESENT, nodes: [{ ...PRESENT.nodes[0]!, draft: '  class User:\n+ a\n+ b\n+ c\n…' }, PRESENT.nodes[1]!] })
+  await $.tool.call({
+    ...PRESENT,
+    nodes: [{ ...PRESENT.nodes[0]!, draft: '  class User:\n+ a\n+ b\n+ c\n…' }, PRESENT.nodes[1]!],
+  })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const lines = 'lines:domain-user'
   await ui.press({ key: 'n:domain-user:0' })
@@ -567,7 +590,13 @@ test('lines: drag, shift-click, click again to clear; Cancel and Add clear the h
 test('draft lines: added and removed lines are marked in the gutter; code-style elisions are skipped lines', async ($, on) => {
   engine(on, { disk: new Map([['domain/user.py', 'class User:\n    old()\n    done()']]) })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.tool.call({ ...PRESENT, nodes: [{ ...PRESENT.nodes[0]!, draft: '  class User:\n- old()\n+ new()\n    // ...\n  done()' }, PRESENT.nodes[1]!] })
+  await $.tool.call({
+    ...PRESENT,
+    nodes: [
+      { ...PRESENT.nodes[0]!, draft: '  class User:\n- old()\n+ new()\n    // ...\n  done()' },
+      PRESENT.nodes[1]!,
+    ],
+  })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'n:domain-user:0' })
   const lines = 'lines:domain-user'
@@ -578,7 +607,7 @@ test('draft lines: added and removed lines are marked in the gutter; code-style 
   expect((await ui.find({ type: 'Text', text: /^\s*1$/, in: lines }))?.props.backgroundColor).toBeUndefined()
   expect((await ui.find({ type: 'Text', text: /^\s*2$/, in: lines }))?.props.backgroundColor).toBe('diffRemoved')
   // Context is not tinted, and the gutter never inverts under the pointer.
-  expect((await ui.find({ type: 'Code', text: /class User/, in: lines }))).toBeDefined()
+  expect(await ui.find({ type: 'Code', text: /class User/, in: lines })).toBeDefined()
   const drawn = JSON.stringify(await ui.drawn())
   expect(drawn).not.toContain('"inverse":true')
   expect(drawn).not.toContain('★')
@@ -619,8 +648,16 @@ test('rows of a list get the bar under the pointer; bracketed buttons and chips 
 test('a patch with some chapters keeps the others', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.tool.call({ ...PRESENT, story: [...PRESENT.story, { id: 'c2', title: 'Then the datasource', narrative: 'Next.', focus: ['ds-user'] }] })
-  await call($, { tool: 'mcp__storyboard__present', mode: 'patch', title: 'Deactivate users', story: [{ id: 'c2', title: 'Datasource, revised', narrative: 'New.', focus: [] }] })
+  await $.tool.call({
+    ...PRESENT,
+    story: [...PRESENT.story, { id: 'c2', title: 'Then the datasource', narrative: 'Next.', focus: ['ds-user'] }],
+  })
+  await call($, {
+    tool: 'mcp__storyboard__present',
+    mode: 'patch',
+    title: 'Deactivate users',
+    story: [{ id: 'c2', title: 'Datasource, revised', narrative: 'New.', focus: [] }],
+  })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await must(ui, /chapter 1 of 4/)
   await ui.press({ key: 'ch:2' })
@@ -640,7 +677,11 @@ test('the pane can take the whole window, past the dock cap', async ($, on) => {
   await ui.press({ key: 'full' })
   expect((opens.at(-1) as { placement?: string }).placement).toBe('full')
   await ui.unmount()
-  const full = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, placement: 'full', bodyColumns: 180 } } as unknown as Parameters<typeof $.ui.mount>[0])
+  const full = await $.ui.mount({
+    ...PANE,
+    surface: 'terminal',
+    props: { ...PANE.props, placement: 'full', bodyColumns: 180 },
+  } as unknown as Parameters<typeof $.ui.mount>[0])
   await must(full, /⤡ Dock/)
   await full.press({ key: 'full' })
   expect((opens.at(-1) as { placement?: string }).placement).toBeUndefined()
@@ -721,7 +762,17 @@ test('layout: a loop lays out top to bottom with its closing arrow up, and arrow
 
 // ---------- reviews ----------
 
-const PAY = ['import time', '', 'def charge(card):', '    resp = gateway.charge(card)', '    return resp.ok', '', 'def refund(id):', '    gateway.refund(id)', ''].join('\n')
+const PAY = [
+  'import time',
+  '',
+  'def charge(card):',
+  '    resp = gateway.charge(card)',
+  '    return resp.ok',
+  '',
+  'def refund(id):',
+  '    gateway.refund(id)',
+  '',
+].join('\n')
 
 const FINDINGS = {
   tool: 'mcp__storyboard__findings',
@@ -743,14 +794,30 @@ const FINDINGS = {
       options: [{ label: 'Retry with backoff' }, { label: 'Fail fast' }],
       recommendation: 'Retry with backoff',
     },
-    { id: 'F2', title: 'refund() result unchecked', severity: 'minor', path: 'src/pay.py', line: 8, explanation: 'Refund failures are silent.' },
-    { id: 'F3', title: 'Secrets in config', severity: 'critical', path: 'missing.py', line: 1, explanation: 'Keys in plain text.' },
+    {
+      id: 'F2',
+      title: 'refund() result unchecked',
+      severity: 'minor',
+      path: 'src/pay.py',
+      line: 8,
+      explanation: 'Refund failures are silent.',
+    },
+    {
+      id: 'F3',
+      title: 'Secrets in config',
+      severity: 'critical',
+      path: 'missing.py',
+      line: 1,
+      explanation: 'Keys in plain text.',
+    },
   ],
   filtered: [{ id: 'X1', title: 'Unused import', severity: 'minor', path: 'src/pay.py', line: 1, reason: 'nit' }],
 }
 
 const choose = (ui: Any, x: number, y: number) =>
-  ui.pointer({ in: 'choices', type: 'down', x, y, button: 'left' }).then(() => ui.pointer({ in: 'choices', type: 'up', x, y, button: 'left' }))
+  ui
+    .pointer({ in: 'choices', type: 'down', x, y, button: 'left' })
+    .then(() => ui.pointer({ in: 'choices', type: 'up', x, y, button: 'left' }))
 /** Where the decisions sit on the first row of the choices region. */
 const CHIP = { fix: 0, dismiss: 9, later: 23, discuss: 33 }
 
@@ -818,7 +885,12 @@ test('a review: findings, fast decisions, a discussed finding, fixes and their c
   expect(writes.some(w => w.path.endsWith('/01-review-error-handling/decisions-1.md'))).toBe(true)
 
   // Claude answers F2; it is undecided again, open, with the answer.
-  await call($, { tool: 'mcp__storyboard__findings', title: 'Review: error handling', findings: [], replies: [{ id: 'F2', reply: 'Yes: a failed refund is lost.' }] })
+  await call($, {
+    tool: 'mcp__storyboard__findings',
+    title: 'Review: error handling',
+    findings: [],
+    replies: [{ id: 'F2', reply: 'Yes: a failed refund is lost.' }],
+  })
   await must(ui, /Claude's answer/)
   await choose(ui, CHIP.fix, 0)
   await ui.press({ key: 'send-decisions' })
@@ -831,7 +903,15 @@ test('a review: findings, fast decisions, a discussed finding, fixes and their c
   const fix = {
     ...PRESENT,
     title: 'Payment error handling',
-    nodes: [{ ...PRESENT.nodes[1]!, id: 'pay', path: 'src/pay.py', fixes: ['F1'], draft: '@@ 4\n    resp = gateway.charge(card)\n+ TODO(draft): fail fast' }],
+    nodes: [
+      {
+        ...PRESENT.nodes[1]!,
+        id: 'pay',
+        path: 'src/pay.py',
+        fixes: ['F1'],
+        draft: '@@ 4\n    resp = gateway.charge(card)\n+ TODO(draft): fail fast',
+      },
+    ],
     edges: [],
     diagrams: [],
     story: [{ id: 'c1', title: 'Fail fast', narrative: 'Raise.', focus: ['pay'] }],
@@ -839,7 +919,12 @@ test('a review: findings, fast decisions, a discussed finding, fixes and their c
   expect((await call($, fix)).result).toContain('the user chose to fix F2, but no node lists it')
   await must(ui, /The findings and their fixes/)
   await must(ui, /fixes F1/)
-  const patched = await call($, { tool: 'mcp__storyboard__present', mode: 'patch', title: 'Payment error handling', quickFixes: [{ finding: 'F2', path: 'src/pay.py', description: 'check refund()' }] })
+  const patched = await call($, {
+    tool: 'mcp__storyboard__present',
+    mode: 'patch',
+    title: 'Payment error handling',
+    quickFixes: [{ finding: 'F2', path: 'src/pay.py', description: 'check refund()' }],
+  })
   expect(patched.result).not.toContain('chose to fix')
   await must(ui, /check refund\(\)/)
 
@@ -850,7 +935,13 @@ test('a review: findings, fast decisions, a discussed finding, fixes and their c
   await clock.advance(100)
   expect(sent.at(-1)).toContain('check each fixed finding (F1, F2)')
   expect(sent.at(-1)).toContain('mcp__storyboard__verify')
-  await call($, { tool: 'mcp__storyboard__verify', results: [{ id: 'F1', status: 'resolved' }, { id: 'F2', status: 'open', note: 'needs a test' }] })
+  await call($, {
+    tool: 'mcp__storyboard__verify',
+    results: [
+      { id: 'F1', status: 'resolved' },
+      { id: 'F2', status: 'open', note: 'needs a test' },
+    ],
+  })
   await must(ui, /1 of 2 resolved/)
 
   // A second review is told what was dismissed.
@@ -909,7 +1000,9 @@ test('after a click, the decision region moves between findings with j/k', async
   await ui.press({ key: 'send-decisions' })
   await clock.advance(100)
   expect(sent.at(-1)).toContain('**F3** Secrets in config (missing.py:1): dismissed')
-  expect(sent.at(-1)).toContain('**F1** charge() ignores timeouts (src/pay.py:4-5): fix with **Retry with backoff** (your recommendation)')
+  expect(sent.at(-1)).toContain(
+    '**F1** charge() ignores timeouts (src/pay.py:4-5): fix with **Retry with backoff** (your recommendation)',
+  )
   await ui.unmount()
 })
 
@@ -962,7 +1055,10 @@ test('typing never redraws a field with another text, and each opening starts fr
 })
 
 test('a field starts from the text in state after the pane was closed', () => {
-  const draw = (text: string) => (startDrawing(), field('f', text))
+  const draw = (text: string) => {
+    startDrawing()
+    return field('f', text)
+  }
   const first = draw('')
   expect(draw('half a comm')).toEqual(first)
   forgetFields()

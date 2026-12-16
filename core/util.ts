@@ -11,7 +11,8 @@ export const isFinished = (phase: Phase) => isApprovedPhase(phase) || phase === 
  * The one rule for whether a screen takes input: not an earlier board, not while the agent
  * works, and only in the phase the screen is for (questions, findings, drafts).
  */
-export const isLocked = (plan: Plan, isReadOnly: boolean, phase: Phase) => isReadOnly || plan.isWaiting || plan.phase !== phase
+export const isLocked = (plan: Plan, isReadOnly: boolean, phase: Phase) =>
+  isReadOnly || plan.isWaiting || plan.phase !== phase
 
 /** `3 notes`, `1 note`. */
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`

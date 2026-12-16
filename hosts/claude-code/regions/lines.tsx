@@ -11,7 +11,7 @@
  * The selection is shown at once and posted to register.tsx when the pointer
  * comes up (or a key moves it): `{ sel: { from, to } }`, or `{ sel: null }`.
  */
-import type { ClientModule, ClientPointerEvent, ClientKeyEvent } from 'claude-code'
+import type { ClientKeyEvent, ClientModule, ClientPointerEvent } from 'claude-code'
 
 import type { LinePickerProps, LineRange } from '../../../ui/elements'
 
@@ -144,7 +144,12 @@ const Lines: ClientModule<LinePickerProps, State> = (props, surface) => {
               </Text>
             ) : (
               <Box flexGrow={1} flexShrink={1}>
-                <Code source={row.text === '' ? ' ' : row.text} language={props.language ?? undefined} path={props.path} wrap="truncate-end" />
+                <Code
+                  source={row.text === '' ? ' ' : row.text}
+                  language={props.language ?? undefined}
+                  path={props.path}
+                  wrap="truncate-end"
+                />
               </Box>
             )}
           </Box>

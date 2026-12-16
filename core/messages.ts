@@ -19,7 +19,9 @@ export function decisionsMessage(agent: AgentProfile, plan: Plan, triage: { [id:
     for (const f of list) {
       const t = triage[f.id]
       const where = findingWhere(f, '-')
-      lines.push(`- **${f.id}** ${f.title} (${where})${f.isPromoted ? ' _(promoted from filtered by the user)_' : ''}${extra(f, t)}`)
+      lines.push(
+        `- **${f.id}** ${f.title} (${where})${f.isPromoted ? ' _(promoted from filtered by the user)_' : ''}${extra(f, t)}`,
+      )
       if (t?.quote) lines.push(`  about lines ${t.quote.from}-${t.quote.to}:`, ...quoteOf(f, t.quote))
       if (t?.text.trim()) lines.push(`  the user says: ${t.text.trim()}`)
     }
@@ -28,11 +30,15 @@ export function decisionsMessage(agent: AgentProfile, plan: Plan, triage: { [id:
   section('Fix', by('fix'), (f, t) => {
     const choice = t?.choice ?? recommendedOption(f)
     if (choice) return `: fix with **${choice}**${t?.choice ? '' : ' (your recommendation)'}`
-    return f.recommendation ? `: fix as you recommended (${f.recommendation})` : ': fix (no option chosen: pick the best fix)'
+    return f.recommendation
+      ? `: fix as you recommended (${f.recommendation})`
+      : ': fix (no option chosen: pick the best fix)'
   })
   section('Discuss first', by('discuss'), () => ': the user wants to talk about it before deciding')
   section('Not a bug', by('dismiss'), () => ': dismissed')
-  section('Later', [...by('later'), ...by(null)], (_f, t) => (t?.decision ? ': not now' : ': left undecided, treat as later'))
+  section('Later', [...by('later'), ...by(null)], (_f, t) =>
+    t?.decision ? ': not now' : ': left undecided, treat as later',
+  )
   const fix = by('fix').length
   if (by('discuss').length > 0) {
     lines.push(
@@ -55,7 +61,9 @@ export function answersMessage(agent: AgentProfile, plan: Plan, answers: { [id: 
     const parts: string[] = []
     if (a?.choice) parts.push(`chose **${a.choice}**`)
     if (a?.text.trim()) parts.push(`says: ${a.text.trim()}`)
-    lines.push(`- **${p.id} ${p.topic}**: ${parts.length > 0 ? parts.join('; ') : '_no answer: go with your recommendation, or ask again if it matters_'}`)
+    lines.push(
+      `- **${p.id} ${p.topic}**: ${parts.length > 0 ? parts.join('; ') : '_no answer: go with your recommendation, or ask again if it matters_'}`,
+    )
   }
   const next =
     plan.kind === 'review' && !plan.review
@@ -65,7 +73,7 @@ export function answersMessage(agent: AgentProfile, plan: Plan, answers: { [id: 
   return lines.join('\n')
 }
 
-export function feedbackMessage(agent: AgentProfile, plan: Plan, round: Round, notes: Note[], visited: string[]): string {
+export function feedbackMessage(agent: AgentProfile, round: Round, notes: Note[], visited: string[]): string {
   const lines = [`## Storyboard feedback on round ${round.n} ("${round.title}")`, '', ...notesMarkdown(round, notes)]
   if (notes.length === 0) lines.push('_No notes this round._', '')
   const unseen = round.nodes.filter(n => !visited.includes(n.id)).map(n => n.path)
@@ -100,7 +108,11 @@ export function notesMarkdown(round: Round, notes: Note[]): string[] {
       if (t.kind === 'lines') {
         const span = node ? fileSpan(node, t.from, t.to) : null
         const where = `${t.from === t.to ? `L${t.from}` : `L${t.from}-${t.to}`}${span ? ` (${span} of the file)` : ''}`
-        lines.push(`- [${note.id}] ${note.kind} on ${where}:`, ...t.quote.split('\n').map(q => `    > ${q}`), `  ${note.text || '(no text)'}`)
+        lines.push(
+          `- [${note.id}] ${note.kind} on ${where}:`,
+          ...t.quote.split('\n').map(q => `    > ${q}`),
+          `  ${note.text || '(no text)'}`,
+        )
       } else {
         lines.push(`- [${note.id}] ${note.kind} on the whole file: ${note.text || '(no text)'}`)
       }
@@ -143,10 +155,19 @@ export function approvalNotes(round: Round, notes: Note[]): string {
 }
 
 /** The plan as one file: what the agent implements once approved, or (`isApproved` false) picks up on resume. */
-export function approvedPlanMarkdown(plan: Plan, round: Round, triage?: { [id: string]: Triage }, isApproved = true): string {
+export function approvedPlanMarkdown(
+  plan: Plan,
+  round: Round,
+  triage?: { [id: string]: Triage },
+  isApproved = true,
+): string {
   const head = isApproved
     ? [`# Approved plan: ${round.title}`, '', `Approved after ${round.n} round(s).`]
-    : [`# Plan under review: ${round.title}`, '', `Round ${round.n}, not approved yet: notes the user sent are in feedback-N.md.`]
+    : [
+        `# Plan under review: ${round.title}`,
+        '',
+        `Round ${round.n}, not approved yet: notes the user sent are in feedback-N.md.`,
+      ]
   const lines = [...head, '', '## Summary', '', round.summary, '']
   if (plan.decisions.length > 0) {
     lines.push('## Decisions', '', ...plan.decisions.map(d => `- **${d.id}** ${d.decision}`), '')
@@ -158,11 +179,18 @@ export function approvedPlanMarkdown(plan: Plan, round: Round, triage?: { [id: s
       const t = triage?.[f.id]
       if (t?.decision !== 'fix') continue
       const choice = t.choice ?? recommendedOption(f)
-      lines.push(`- **${f.id}** [${f.severity}] ${f.title} (${findingWhere(f, '-')})${choice ? `: ${choice}` : ''}${t.text.trim() ? `. The user: ${t.text.trim()}` : ''}`)
+      lines.push(
+        `- **${f.id}** [${f.severity}] ${f.title} (${findingWhere(f, '-')})${choice ? `: ${choice}` : ''}${t.text.trim() ? `. The user: ${t.text.trim()}` : ''}`,
+      )
     }
     lines.push('')
     if ((round.quickFixes ?? []).length > 0) {
-      lines.push('## Quick fixes', '', ...round.quickFixes.map(q => `- **${q.finding}** ${q.path}: ${q.description}`), '')
+      lines.push(
+        '## Quick fixes',
+        '',
+        ...round.quickFixes.map(q => `- **${q.finding}** ${q.path}: ${q.description}`),
+        '',
+      )
     }
   }
   lines.push('## Story', '')
@@ -174,7 +202,9 @@ export function approvedPlanMarkdown(plan: Plan, round: Round, triage?: { [id: s
     lines.push(`### ${n.path} (${n.change})`, '', n.title, '')
     if ((n.fixes ?? []).length > 0) lines.push(`Fixes: ${n.fixes.join(', ')}`, '')
     if (n.summary) lines.push(n.summary, '')
-    const because = round.edges.filter(e => e.to === n.id).map(e => `${labelOf(round, e.from)}${e.label ? `: ${e.label}` : ''}`)
+    const because = round.edges
+      .filter(e => e.to === n.id)
+      .map(e => `${labelOf(round, e.from)}${e.label ? `: ${e.label}` : ''}`)
     if (because.length > 0) lines.push(`Changes because of: ${because.join('; ')}`, '')
     if (n.keyDecisions.length > 0) lines.push('Key decisions:', ...n.keyDecisions.map(k => `- ${k}`), '')
     if (n.risks.length > 0) lines.push('Risks:', ...n.risks.map(k => `- ${k}`), '')
@@ -183,7 +213,10 @@ export function approvedPlanMarkdown(plan: Plan, round: Round, triage?: { [id: s
   for (const d of round.diagrams) {
     lines.push(`## Diagram: ${d.title}`, '')
     if (d.caption) lines.push(d.caption, '')
-    lines.push(...d.edges.map(e => `- ${nodeLabel(d, e.from)} → ${nodeLabel(d, e.to)}${e.label ? ` (${e.label})` : ''}`), '')
+    lines.push(
+      ...d.edges.map(e => `- ${nodeLabel(d, e.from)} → ${nodeLabel(d, e.to)}${e.label ? ` (${e.label})` : ''}`),
+      '',
+    )
   }
   return lines.join('\n')
 }
@@ -198,7 +231,14 @@ export function verifyInstruction(agent: AgentProfile, plan: Plan, triage: { [id
 }
 
 /** The go-ahead. `path`: where the merged plan was saved; `notes`: the last notes, as `approvalNotes` wrote them. */
-export function approvalMessage(agent: AgentProfile, plan: Plan, round: Round, triage: { [id: string]: Triage }, path: string, notes: string): string {
+export function approvalMessage(
+  agent: AgentProfile,
+  plan: Plan,
+  round: Round,
+  triage: { [id: string]: Triage },
+  path: string,
+  notes: string,
+): string {
   // The drafts are in the conversation already: the file is for when they are not.
   return `## Storyboard: plan approved\n\nThe user approved round ${round.n} of "${round.title}": your drafts as last sent in this conversation, with your patches applied. Implement them now: fill in every TODO(draft) placeholder as agreed, and keep to the decisions. Tell the user if something in the plan turns out not to work. The merged plan is also in \`${path}\`; read it only if the rounds are no longer in your context.${verifyInstruction(agent, plan, triage)}${notes ? `\n${notes}` : ''}`
 }

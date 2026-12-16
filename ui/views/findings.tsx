@@ -3,15 +3,15 @@
  * at the file's own line numbers, why it matters, what goes wrong, the fix options
  * and the decision), the others as one-line rows; what the agent filtered out; Send.
  */
+
+import { DECISION_LABEL, recommendedOption } from '../../core/plan'
 import type { Finding, Severity, TriageDecision } from '../../core/types'
+import { isLocked, plural, findingWhere as where } from '../../core/util'
+import { type Ctx, SEVERITY_LABEL, severityColor } from '../context'
 import type { DecisionPickerProps, LinePickerProps, LineRow, Tone } from '../elements'
 import { field } from '../fields'
 import { shownFindings } from '../view'
-import { DECISION_LABEL, recommendedOption } from '../../core/plan'
-import { findingWhere as where, isLocked, plural } from '../../core/util'
-import { SEVERITY_LABEL, severityColor, type Ctx } from '../context'
 import { Hints, ICON, LinkRow, Section } from './kit'
-
 
 const DECISION_TONE: Record<TriageDecision, Tone> = {
   fix: 'success',
@@ -39,12 +39,20 @@ export function FindingsView(ctx: Ctx) {
       {Section(ctx, 'Review', r.scope || undefined)}
       {r.summary !== '' && <Markdown key="review-summary" text={r.summary} />}
       <Text dimColor wrap="wrap">
-        {[r.focus ? `Focus: ${r.focus}` : 'General review', r.reviewedBy ? `by ${r.reviewedBy}` : '', r.n > 1 ? `round ${r.n}` : '']
+        {[
+          r.focus ? `Focus: ${r.focus}` : 'General review',
+          r.reviewedBy ? `by ${r.reviewedBy}` : '',
+          r.n > 1 ? `round ${r.n}` : '',
+        ]
           .filter(Boolean)
           .join(' · ')}
       </Text>
 
-      {Section(ctx, 'Findings', `${decided} of ${r.findings.length} decided${r.filtered.length ? ` · ${r.filtered.length} filtered out` : ''}`)}
+      {Section(
+        ctx,
+        'Findings',
+        `${decided} of ${r.findings.length} decided${r.filtered.length ? ` · ${r.filtered.length} filtered out` : ''}`,
+      )}
       {/* The filters carry the counts: one row for both. */}
       <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
         {FILTERS.map(f => {
@@ -80,10 +88,13 @@ export function FindingsView(ctx: Ctx) {
       {shown.length === 0 && (
         <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
           {view.undecidedOnly && decided === r.findings.length ? (
-            <Text color={ctx.theme.success}>{ICON.viewed} All {plural(r.findings.length, 'finding')} decided. Send below.</Text>
+            <Text color={ctx.theme.success}>
+              {ICON.viewed} All {plural(r.findings.length, 'finding')} decided. Send below.
+            </Text>
           ) : (
             <Text dimColor italic>
-              No {view.severityFilter === 'all' ? '' : `${view.severityFilter} `}findings{view.undecidedOnly ? ' left undecided' : ''}.
+              No {view.severityFilter === 'all' ? '' : `${view.severityFilter} `}findings
+              {view.undecidedOnly ? ' left undecided' : ''}.
             </Text>
           )}
           <Button key="show-all" plain label="Show all" onPress={() => act.showAllFindings()}>
@@ -113,7 +124,11 @@ export function FindingsView(ctx: Ctx) {
               .filter(d => byDecision(d) > 0)
               .map(d => `${byDecision(d)} ${DECISION_LABEL[d].toLowerCase()}`)
               .join(' · ') || 'Nothing decided yet.'}
-            {decided < r.findings.length ? <Text dimColor> · {r.findings.length - decided} undecided count as Later</Text> : ''}
+            {decided < r.findings.length ? (
+              <Text dimColor> · {r.findings.length - decided} undecided count as Later</Text>
+            ) : (
+              ''
+            )}
           </Text>
           <Box flexDirection="row" columnGap={1}>
             <Button
@@ -204,7 +219,11 @@ function Comment(ctx: Ctx, f: Finding, locked: boolean) {
         <Text bold>{saved ? 'Edit your comment' : isDiscuss ? 'What do you want to discuss?' : 'Your comment'}</Text>
         <Input
           {...field(`comment-text:${f.id}`, view.commentText)}
-          placeholder={isDiscuss ? `Your doubt, or what you want ${ctx.agent.name} to check (Enter saves)` : 'Context, or a different fix (Enter saves)'}
+          placeholder={
+            isDiscuss
+              ? `Your doubt, or what you want ${ctx.agent.name} to check (Enter saves)`
+              : 'Context, or a different fix (Enter saves)'
+          }
           onInput={(text: string) => act.setCommentText(text)}
           onSubmit={(text: string) => act.saveComment(text)}
         />
@@ -261,12 +280,23 @@ function Card(ctx: Ctx, f: Finding, index: number, total: number, locked: boolea
     flag: '',
     flagColor: '',
   }))
-  const lines: LinePickerProps = { rows, gutter, language: null, path: f.path, sel: t?.quote ?? null, isReadOnly: locked }
+  const lines: LinePickerProps = {
+    rows,
+    gutter,
+    language: null,
+    path: f.path,
+    sel: t?.quote ?? null,
+    isReadOnly: locked,
+  }
   const choices: DecisionPickerProps = {
     id: f.id,
     decision: t?.decision ?? null,
     choice: t?.choice ?? null,
-    options: f.options.map(o => ({ label: o.label, implication: o.implication ?? '', isRecommended: o.label === recommended })),
+    options: f.options.map(o => ({
+      label: o.label,
+      implication: o.implication ?? '',
+      isRecommended: o.label === recommended,
+    })),
     isReadOnly: locked,
   }
 
@@ -304,7 +334,8 @@ function Card(ctx: Ctx, f: Finding, index: number, total: number, locked: boolea
       {t?.quote && (
         <Box flexDirection="row" columnGap={1}>
           <Text color={ctx.theme.info}>
-            Pointing at line{t.quote.from === t.quote.to ? ` ${t.quote.from}` : `s ${t.quote.from}–${t.quote.to}`}: your comment goes with
+            Pointing at line{t.quote.from === t.quote.to ? ` ${t.quote.from}` : `s ${t.quote.from}–${t.quote.to}`}: your
+            comment goes with
             {t.quote.from === t.quote.to ? ' it' : ' them'}.
           </Text>
           {!locked && (
@@ -325,7 +356,9 @@ function Card(ctx: Ctx, f: Finding, index: number, total: number, locked: boolea
         )}
         {f.recommendation && !recommended && (
           <Text wrap="wrap">
-            <Text color={ctx.theme.accent} bold>{ctx.agent.name} suggests: </Text>
+            <Text color={ctx.theme.accent} bold>
+              {ctx.agent.name} suggests:{' '}
+            </Text>
             {f.recommendation}
           </Text>
         )}
@@ -345,12 +378,32 @@ function Card(ctx: Ctx, f: Finding, index: number, total: number, locked: boolea
       </Box>
       {Comment(ctx, f, locked)}
       <Box flexDirection="row" columnGap={1} marginTop={1}>
-        <Button key="finding-prev" hotkey="k" label="◀ Previous" dimColor={index === 0} onPress={() => act.moveFinding(-1)} />
+        <Button
+          key="finding-prev"
+          hotkey="k"
+          label="◀ Previous"
+          dimColor={index === 0}
+          onPress={() => act.moveFinding(-1)}
+        />
         {/* On a decided finding kept only because you were on it, Next goes on to the undecided ones. */}
         {ctx.view.undecidedOnly && t?.decision ? (
-          <Button key="finding-next" hotkey="j" variant={total > 1 ? 'primary' : undefined} dimColor={total === 1} label={total > 1 ? 'Next undecided ▶' : 'All decided'} onPress={() => act.moveFinding(1)} />
+          <Button
+            key="finding-next"
+            hotkey="j"
+            variant={total > 1 ? 'primary' : undefined}
+            dimColor={total === 1}
+            label={total > 1 ? 'Next undecided ▶' : 'All decided'}
+            onPress={() => act.moveFinding(1)}
+          />
         ) : (
-          <Button key="finding-next" hotkey="j" variant={index < total - 1 ? 'primary' : undefined} dimColor={index === total - 1} label="Next ▶" onPress={() => act.moveFinding(1)} />
+          <Button
+            key="finding-next"
+            hotkey="j"
+            variant={index < total - 1 ? 'primary' : undefined}
+            dimColor={index === total - 1}
+            label="Next ▶"
+            onPress={() => act.moveFinding(1)}
+          />
         )}
       </Box>
     </Box>
@@ -384,7 +437,10 @@ function Filtered(ctx: Ctx, locked: boolean) {
                 <Text dimColor> {x.id} </Text>
                 {x.title}
                 {x.path ? <Text dimColor> · {where(x)}</Text> : ''}
-                <Text dimColor italic> — {x.reason}</Text>
+                <Text dimColor italic>
+                  {' '}
+                  — {x.reason}
+                </Text>
               </Text>
             </Box>
             {!locked && <Button key={`promote:${x.id}`} label="Promote" onPress={() => ctx.act.promote(x.id)} />}

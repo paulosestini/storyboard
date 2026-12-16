@@ -3,12 +3,13 @@
  * a header with the phase stepper, titled sections, badges, a note composer,
  * the feedback bar and a row of key hints.
  */
+
+import { builtSummary } from '../../core/plan'
 import type { Change, NoteKind, NoteTarget } from '../../core/types'
+import { isApprovedPhase, plural } from '../../core/util'
+import { type Ctx, KIND_GLYPH, KINDS, kindHint, PHASE_LABEL, pendingNotes } from '../context'
 import type { Tone } from '../elements'
 import { field } from '../fields'
-import { builtSummary } from '../../core/plan'
-import { isApprovedPhase, plural } from '../../core/util'
-import { KIND_GLYPH, kindHint, KINDS, PHASE_LABEL, pendingNotes, type Ctx } from '../context'
 
 export const ICON = {
   // One cell wide in every font (⚠ and ★ have emoji forms some terminals draw two wide).
@@ -57,14 +58,30 @@ export function Bullet(ctx: Ctx, key: string, glyph: string, color: string | und
  */
 export function LinkRow(
   ctx: Ctx,
-  o: { key: string; label: string; scope: string; onPress: () => void; lead?: unknown; link: string; linkColor?: string; linkBold?: boolean; linkDim?: boolean; rest?: unknown },
+  o: {
+    key: string
+    label: string
+    scope: string
+    onPress: () => void
+    lead?: unknown
+    link: string
+    linkColor?: string
+    linkBold?: boolean
+    linkDim?: boolean
+    rest?: unknown
+  },
 ) {
   const { Box, Text, Button } = ctx.ui
   return (
     <Button key={o.key} plain label={o.label} onPress={o.onPress}>
       <Box flexDirection="row">
         {o.lead}
-        <Text color={o.linkColor} bold={o.linkBold} dimColor={o.linkDim} hover={{ scope: o.scope, underline: true, dimColor: false }}>
+        <Text
+          color={o.linkColor}
+          bold={o.linkBold}
+          dimColor={o.linkDim}
+          hover={{ scope: o.scope, underline: true, dimColor: false }}
+        >
           {o.link}
         </Text>
         <Box flexGrow={1} flexShrink={1}>
@@ -161,13 +178,21 @@ export function Header(ctx: Ctx) {
   const isApproved = isApprovedPhase(plan.phase)
 
   const step = (label: string, state: 'done' | 'current' | 'todo', isHere: boolean) => (
-    <Text color={isHere ? ctx.theme.accent : state === 'done' ? ctx.theme.success : undefined} bold={isHere} dimColor={state === 'todo' && !isHere}>
+    <Text
+      color={isHere ? ctx.theme.accent : state === 'done' ? ctx.theme.success : undefined}
+      bold={isHere}
+      dimColor={state === 'todo' && !isHere}
+    >
       {state === 'done' ? '✓' : state === 'current' ? '●' : '○'} {label}
     </Text>
   )
   // Questions asked again after drafts exist are the current step again.
   const firstState =
-    plan.phase === 'clarify' || plan.phase === 'triage' || plan.phase === 'idle' ? 'current' : s.hasFirst ? 'done' : 'todo'
+    plan.phase === 'clarify' || plan.phase === 'triage' || plan.phase === 'idle'
+      ? 'current'
+      : s.hasFirst
+        ? 'done'
+        : 'todo'
   const draftsState = isApproved ? 'done' : s.hasDrafts ? 'current' : 'todo'
 
   return (
@@ -208,7 +233,15 @@ export function Header(ctx: Ctx) {
         {step('Implement', plan.phase === 'implemented' ? 'done' : isApproved ? 'current' : 'todo', false)}
       </Box>
       {ctx.isReadOnly && (
-        <Box borderStyle="round" borderColor={ctx.theme.info} paddingX={1} marginTop={1} flexDirection="row" justifyContent="space-between" columnGap={1}>
+        <Box
+          borderStyle="round"
+          borderColor={ctx.theme.info}
+          paddingX={1}
+          marginTop={1}
+          flexDirection="row"
+          justifyContent="space-between"
+          columnGap={1}
+        >
           <Text color={ctx.theme.info} wrap="wrap">
             Earlier {isReview ? 'review' : 'storyboard'} · {PHASE_LABEL[plan.phase]} · read only
           </Text>
@@ -292,7 +325,13 @@ export function Composer(ctx: Ctx, opts: { title: string; target: NoteTarget }) 
 }
 
 /** One note as a compact row, with its delete control while it can still change. */
-export function NoteRow(ctx: Ctx, note: { id: string; kind: NoteKind; text: string }, where: string | null, indent = 0, canDelete = true) {
+export function NoteRow(
+  ctx: Ctx,
+  note: { id: string; kind: NoteKind; text: string },
+  where: string | null,
+  indent = 0,
+  canDelete = true,
+) {
   const { Box, Text, Button } = ctx.ui
   return (
     <Box flexDirection="row" paddingLeft={indent} columnGap={1}>
@@ -327,7 +366,9 @@ export function ActionBar(ctx: Ctx) {
       return (
         <Box flexDirection="column">
           {Section(ctx, 'Implementation', 'in progress')}
-          <Text color={ctx.theme.warning}>● {ctx.agent.name} is implementing the approved plan · {builtSummary(round, ctx.built)} so far</Text>
+          <Text color={ctx.theme.warning}>
+            ● {ctx.agent.name} is implementing the approved plan · {builtSummary(round, ctx.built)} so far
+          </Text>
           {Verdicts(ctx)}
         </Box>
       )
@@ -340,14 +381,16 @@ export function ActionBar(ctx: Ctx) {
         </Text>
         {untouched.length > 0 && !ctx.isReadOnly && (
           <Text color={ctx.theme.warning}>
-            {ICON.risk} Not written: {untouched.map(n => n.path).join(', ')}. Check {ctx.agent.name}'s summary, or ask it to finish.
+            {ICON.risk} Not written: {untouched.map(n => n.path).join(', ')}. Check {ctx.agent.name}'s summary, or ask
+            it to finish.
           </Text>
         )}
         {Verdicts(ctx)}
         {!ctx.isReadOnly && (
           <Text dimColor wrap="wrap">
-            Approved plan: {ctx.root ? `${ctx.root}/${plan.slug}/approved-plan.md` : 'not saved'}. For a follow-up, run {ctx.agent.command} &lt;request&gt; (or{' '}
-            {ctx.agent.command} review) again: {ctx.agent.name} builds on this one.
+            Approved plan: {ctx.root ? `${ctx.root}/${plan.slug}/approved-plan.md` : 'not saved'}. For a follow-up, run{' '}
+            {ctx.agent.command} &lt;request&gt; (or {ctx.agent.command} review) again: {ctx.agent.name} builds on this
+            one.
           </Text>
         )}
       </Box>
@@ -383,7 +426,11 @@ export function ActionBar(ctx: Ctx) {
       {Section(ctx, 'Your feedback', `round ${round.n}`)}
       <Text>
         <Text bold>{count}</Text> note{count === 1 ? '' : 's'}
-        {byKind.length > 0 ? <Text dimColor> ({byKind.map(([k, n]) => `${n} ${KIND_LABEL[k].toLowerCase()}`).join(', ')})</Text> : ''}
+        {byKind.length > 0 ? (
+          <Text dimColor> ({byKind.map(([k, n]) => `${n} ${KIND_LABEL[k].toLowerCase()}`).join(', ')})</Text>
+        ) : (
+          ''
+        )}
         <Text dimColor>
           {'  ·  '}viewed {viewed}/{round.nodes.length} files
         </Text>
@@ -418,7 +465,12 @@ export function ActionBar(ctx: Ctx) {
           </Text>
           <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
             {count > 0 && (
-              <Button key="approve-notes" variant="primary" label={`Approve with ${plural(count, 'note')}`} onPress={() => act.approveConfirmed(true)} />
+              <Button
+                key="approve-notes"
+                variant="primary"
+                label={`Approve with ${plural(count, 'note')}`}
+                onPress={() => act.approveConfirmed(true)}
+              />
             )}
             <Button
               key="approve-yes"
@@ -426,7 +478,11 @@ export function ActionBar(ctx: Ctx) {
               label={count > 0 ? 'Approve, drop notes' : 'Approve & implement'}
               onPress={() => act.approveConfirmed()}
             />
-            <Button key="approve-no" label={isReview ? 'Keep reviewing the fixes' : 'Keep reviewing'} onPress={() => act.cancelApprove()} />
+            <Button
+              key="approve-no"
+              label={isReview ? 'Keep reviewing the fixes' : 'Keep reviewing'}
+              onPress={() => act.cancelApprove()}
+            />
           </Box>
         </Box>
       ) : (
@@ -438,9 +494,19 @@ export function ActionBar(ctx: Ctx) {
             label={count > 0 ? `Submit ${plural(count, 'note')}` : 'Submit feedback'}
             onPress={() => act.submitFeedback()}
           />
-          <Button key="approve" dimColor={isBusy} label={isReview ? 'Approve fixes…' : 'Approve plan…'} onPress={() => !isBusy && act.approve()} />
+          <Button
+            key="approve"
+            dimColor={isBusy}
+            label={isReview ? 'Approve fixes…' : 'Approve plan…'}
+            onPress={() => !isBusy && act.approve()}
+          />
           {!view.composeGeneral && !isBusy && (
-            <Button key="general-open" plain label={`+ Note on the ${isReview ? 'fixes' : 'plan'}`} onPress={() => act.toggleGeneralNote()} />
+            <Button
+              key="general-open"
+              plain
+              label={`+ Note on the ${isReview ? 'fixes' : 'plan'}`}
+              onPress={() => act.toggleGeneralNote()}
+            />
           )}
         </Box>
       )}
@@ -459,12 +525,21 @@ export function Verdicts(ctx: Ctx) {
   const resolved = fixed.filter(f => verdict(f.id)?.status === 'resolved').length
   return (
     <Box flexDirection="column">
-      {Section(ctx, 'Findings', ctx.plan.verdicts.length > 0 ? `${resolved} of ${fixed.length} resolved` : 'not checked yet')}
+      {Section(
+        ctx,
+        'Findings',
+        ctx.plan.verdicts.length > 0 ? `${resolved} of ${fixed.length} resolved` : 'not checked yet',
+      )}
       {fixed.map(f => {
         const v = verdict(f.id)
         return (
           <Text wrap="wrap">
-            <Text color={v?.status === 'resolved' ? ctx.theme.success : v?.status === 'open' ? ctx.theme.warning : undefined} dimColor={!v}>
+            <Text
+              color={
+                v?.status === 'resolved' ? ctx.theme.success : v?.status === 'open' ? ctx.theme.warning : undefined
+              }
+              dimColor={!v}
+            >
               {v?.status === 'resolved' ? '✓' : v?.status === 'open' ? ICON.risk : '○'} {f.id}
             </Text>{' '}
             {f.title}

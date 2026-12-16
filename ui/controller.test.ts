@@ -17,7 +17,9 @@ const PRESENT = {
   mode: 'full',
   title: 'Deactivate users',
   summary: 'A use case.',
-  nodes: [{ id: 'user', path: 'user.py', change: 'modify', title: 'deactivate()', draft: '+ def deactivate(self): ...' }],
+  nodes: [
+    { id: 'user', path: 'user.py', change: 'modify', title: 'deactivate()', draft: '+ def deactivate(self): ...' },
+  ],
 }
 
 const CLARIFY = {
@@ -27,7 +29,17 @@ const CLARIFY = {
 
 const FINDINGS = {
   title: 'Review: retries',
-  findings: [{ id: 'F1', title: 'Swallowed error', severity: 'critical', path: 'user.py', line: 1, explanation: 'Lost.', recommendation: 'Raise' }],
+  findings: [
+    {
+      id: 'F1',
+      title: 'Swallowed error',
+      severity: 'critical',
+      path: 'user.py',
+      line: 1,
+      explanation: 'Lost.',
+      recommendation: 'Raise',
+    },
+  ],
 }
 
 /** Lets everything already under way finish. */
@@ -52,7 +64,10 @@ async function pane(tool: 'clarify' | 'present' | 'findings', args: ToolInput) {
   const memory = memoryHost(new Map([['user.py', 'class User:\n    limit = 3\n']]))
   const ui: UiState = { view: lateSlot<View>(EMPTY_VIEW), viewing: lateSlot<Saved | null>(null) }
   const rt = createUiRuntime()
-  const host = { ...memory.host, changed: (event: Parameters<typeof memory.host.changed>[0]) => onBoardEvent(ui, rt, event) }
+  const host = {
+    ...memory.host,
+    changed: (event: Parameters<typeof memory.host.changed>[0]) => onBoardEvent(ui, rt, event),
+  }
   const sb = storyboard(host, createRuntime())
   await sb.command(tool === 'findings' ? 'review' : 'Deactivate users')
   await sb.callTool(tool, args)

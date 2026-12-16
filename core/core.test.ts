@@ -21,20 +21,44 @@ const CLAUDES = /claude|mcp__|toolsearch|\/storyboard|subagent|skill/i
 
 const CLARIFY = {
   title: 'Deactivate users',
-  points: [{ id: 'P1', topic: 'Delete', question: 'Keep the row?', options: [{ label: 'Soft delete' }, { label: 'Hard delete' }] }],
+  points: [
+    {
+      id: 'P1',
+      topic: 'Delete',
+      question: 'Keep the row?',
+      options: [{ label: 'Soft delete' }, { label: 'Hard delete' }],
+    },
+  ],
 }
 
 const PRESENT = {
   mode: 'full',
   title: 'Deactivate users',
   summary: 'A use case.',
-  nodes: [{ id: 'user', path: 'user.py', change: 'modify', title: 'deactivate()', draft: '@@ 1\n  class User:\n+     def deactivate(self): ...' }],
+  nodes: [
+    {
+      id: 'user',
+      path: 'user.py',
+      change: 'modify',
+      title: 'deactivate()',
+      draft: '@@ 1\n  class User:\n+     def deactivate(self): ...',
+    },
+  ],
 }
 
 const FINDINGS = {
   title: 'Review: retries',
   findings: [
-    { id: 'F1', title: 'Swallowed error', severity: 'critical', path: 'user.py', line: 1, explanation: 'Lost.', options: [{ label: 'Raise' }], recommendation: 'Raise' },
+    {
+      id: 'F1',
+      title: 'Swallowed error',
+      severity: 'critical',
+      path: 'user.py',
+      line: 1,
+      explanation: 'Lost.',
+      options: [{ label: 'Raise' }],
+      recommendation: 'Raise',
+    },
     { id: 'F2', title: 'Magic number', severity: 'minor', path: 'user.py', line: 2, explanation: 'Unclear.' },
   ],
 }
@@ -58,7 +82,11 @@ test('a plan goes from request to implemented', async () => {
   expect(sent.at(-1)).toContain('Which error?')
   expect(sent.at(-1)).toContain('and log it')
 
-  await sb.callTool('present', { mode: 'patch', title: 'Deactivate users', noteResponses: [{ noteId: 'n1', status: 'addressed', reply: 'ValueError' }] })
+  await sb.callTool('present', {
+    mode: 'patch',
+    title: 'Deactivate users',
+    noteResponses: [{ noteId: 'n1', status: 'addressed', reply: 'ValueError' }],
+  })
   await sb.decide.approve(false, none)
   expect(sent.at(-1)).toContain('plan approved')
   expect(files.get('/boards/01-deactivate-users/approved-plan.md')).toContain('# Approved plan: Deactivate users')
@@ -88,8 +116,12 @@ test('a review goes from findings to checked fixes', async () => {
 
   await sb.callTool('present', { ...PRESENT, nodes: [{ ...PRESENT.nodes[0], fixes: ['F1'] }] })
   await sb.decide.approve(false, none)
-  expect(sent.at(-1)).toContain('check each fixed finding (F1) against it and call `sb.verify` with a result per finding.')
-  expect(await sb.callTool('verify', { results: [{ id: 'F1', status: 'resolved' }] })).toEqual({ result: expect.stringContaining('Recorded 1 result') })
+  expect(sent.at(-1)).toContain(
+    'check each fixed finding (F1) against it and call `sb.verify` with a result per finding.',
+  )
+  expect(await sb.callTool('verify', { results: [{ id: 'F1', status: 'resolved' }] })).toEqual({
+    result: expect.stringContaining('Recorded 1 result'),
+  })
 
   // The next review is told what the user dismissed.
   await sb.command('review')
@@ -106,7 +138,12 @@ test('nothing of Claude Code reaches another agent', async () => {
   await sb.decide.submitFeedback(async () => 'a note')
   await sb.turnStarted('t1')
   await sb.turnEnded('t1', true)
-  replies.push(await sb.command('resume'), await sb.command('review'), await sb.callTool('findings', FINDINGS), await sb.callTool('verify', {}))
+  replies.push(
+    await sb.command('resume'),
+    await sb.command('review'),
+    await sb.callTool('findings', FINDINGS),
+    await sb.callTool('verify', {}),
+  )
   await sb.decide.acceptRecommended()
   await sb.decide.sendDecisions(async () => {})
   const said = [...sent, ...notices, JSON.stringify(replies), JSON.stringify(toolDefinitions(host.agent))]
@@ -135,5 +172,7 @@ test('a call the core cannot use is refused, with the reason', async () => {
   const { host } = memoryHost()
   const sb = start(host)
   expect(await sb.callTool('clarify', {})).toEqual({ deny: 'clarify needs at least one point.' })
-  expect(await sb.callTool('verify', { results: [] })).toEqual({ deny: expect.stringContaining('verify is for a review') })
+  expect(await sb.callTool('verify', { results: [] })).toEqual({
+    deny: expect.stringContaining('verify is for a review'),
+  })
 })

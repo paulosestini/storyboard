@@ -51,7 +51,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'storyboard',
-      description: 'Plan a change with Claude as a story of drafts you review line by line; `review` reviews the code first (no request: reopen the pane)',
+      description:
+        'Plan a change with Claude as a story of drafts you review line by line; `review` reviews the code first (no request: reopen the pane)',
       argumentHint: '<what to build, with references> | review [what to look for] | full',
     })
     // No terminal (the desktop app, a -p run): no tools for Claude to call, no pane to bring back.
@@ -68,15 +69,25 @@ export const register: Register = on => {
     // `/storyboard full`: the pane over the whole window, past the dock's 45% cap.
     if (e.args.trim() === 'full') {
       await openPane($, (await host.state.plan.get()).title, true)
-      return { text: 'Storyboard pane opened over the whole window. Escape, or ⤡ Dock in the pane, puts it back beside the transcript.' }
+      return {
+        text: 'Storyboard pane opened over the whole window. Escape, or ⤡ Dock in the pane, puts it back beside the transcript.',
+      }
     }
     return sb.command(e.args)
   })
 
-  on('tool.call', toolNamed('clarify'), ($, e) => connect($).sb.callTool('clarify', inputOf(e))).catch(() => failedCall('clarify'))
-  on('tool.call', toolNamed('present'), ($, e) => connect($).sb.callTool('present', inputOf(e))).catch(() => failedCall('present'))
-  on('tool.call', toolNamed('findings'), ($, e) => connect($).sb.callTool('findings', inputOf(e))).catch(() => failedCall('findings'))
-  on('tool.call', toolNamed('verify'), ($, e) => connect($).sb.callTool('verify', inputOf(e))).catch(() => failedCall('verify'))
+  on('tool.call', toolNamed('clarify'), ($, e) => connect($).sb.callTool('clarify', inputOf(e))).catch(() =>
+    failedCall('clarify'),
+  )
+  on('tool.call', toolNamed('present'), ($, e) => connect($).sb.callTool('present', inputOf(e))).catch(() =>
+    failedCall('present'),
+  )
+  on('tool.call', toolNamed('findings'), ($, e) => connect($).sb.callTool('findings', inputOf(e))).catch(() =>
+    failedCall('findings'),
+  )
+  on('tool.call', toolNamed('verify'), ($, e) => connect($).sb.callTool('verify', inputOf(e))).catch(() =>
+    failedCall('verify'),
+  )
 
   // Claude's other tools, for progress: the agents it starts, the files it writes.
   on('tool.call', async ($, e, next) => {
@@ -109,7 +120,12 @@ export const register: Register = on => {
     if (e.requestId !== PANE) return next(e)
     const { pane } = connect($)
     if (e.module.endsWith('choices.tsx')) {
-      const data = e.data as { id?: string; decision?: TriageDecision | null; choice?: string | null; move?: number } | null
+      const data = e.data as {
+        id?: string
+        decision?: TriageDecision | null
+        choice?: string | null
+        move?: number
+      } | null
       if (typeof data?.move === 'number') await pane.actions(false).moveFinding(data.move)
       else if (data?.id) await pane.pickDecision(data.id, data.decision ?? null, data.choice ?? null)
       return {}

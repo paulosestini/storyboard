@@ -7,6 +7,7 @@ declare function h(type: unknown, props: Record<string, unknown> | null, ...chil
 declare namespace JSX {
   type Element = unknown
   type ElementType = (props: never) => unknown
+  // JSX looks this name up, and there are no built-in tags.
   interface IntrinsicElements {}
   interface ElementChildrenAttribute {
     children: unknown

@@ -1,6 +1,7 @@
 /** The whole pane: what it reads, then the screen it draws. */
-import type { Host } from '../core/host'
+
 import { lastRound } from '../core/board'
+import type { Host } from '../core/host'
 import type { Board } from '../core/types'
 import type { Actions, Ctx } from './context'
 import type { Elements, Theme } from './elements'
@@ -24,7 +25,12 @@ export type Surface = {
 }
 
 /** Everything the views need, read at once. `actionsFor` is told whether an earlier, read-only board is shown. */
-export async function readContext(host: Host, ui: UiState, surface: Surface, actionsFor: (isReadOnly: boolean) => Actions): Promise<Ctx> {
+export async function readContext(
+  host: Host,
+  ui: UiState,
+  surface: Surface,
+  actionsFor: (isReadOnly: boolean) => Actions,
+): Promise<Ctx> {
   const { state } = host
   const current = await state.plan.get()
   const view = await ui.view.get()
@@ -36,7 +42,16 @@ export async function readContext(host: Host, ui: UiState, surface: Surface, act
   const boards: Board[] = [
     ...saved.filter(b => b.seq !== current.seq),
     ...(isStarted
-      ? [{ seq: current.seq, title: current.title, phase: current.phase, rounds: lastRound(current)?.n ?? 0, dir: '', kind: current.kind }]
+      ? [
+          {
+            seq: current.seq,
+            title: current.title,
+            phase: current.phase,
+            rounds: lastRound(current)?.n ?? 0,
+            dir: '',
+            kind: current.kind,
+          },
+        ]
       : []),
   ].sort((a, b) => a.seq - b.seq)
   return {
@@ -63,7 +78,13 @@ export async function readContext(host: Host, ui: UiState, surface: Surface, act
   }
 }
 
-const SCREENS = { clarify: ClarifyView, findings: FindingsView, node: DraftView, diagram: DiagramView, story: Story } as const
+const SCREENS = {
+  clarify: ClarifyView,
+  findings: FindingsView,
+  node: DraftView,
+  diagram: DiagramView,
+  story: Story,
+} as const
 
 /** Draws the pane. Nothing is awaited here: the fields drawn are this drawing's. */
 export function App(ctx: Ctx) {
@@ -75,7 +96,8 @@ export function App(ctx: Ctx) {
   if (plan.phase === 'idle') return plan.seq > 0 ? Waiting(ctx) : Welcome(ctx)
 
   // The screen in force: the one asked for if it has something to show, else the board's home.
-  const has = (s: Screen) => (s === 'clarify' ? plan.clarify !== null : s === 'findings' ? plan.review !== null : ctx.round !== undefined)
+  const has = (s: Screen) =>
+    s === 'clarify' ? plan.clarify !== null : s === 'findings' ? plan.review !== null : ctx.round !== undefined
   const screen = has(view.screen) ? view.screen : homeScreen(plan)
   const shown: Ctx = { ...ctx, view: { ...view, screen } }
   return (
@@ -129,7 +151,8 @@ function Welcome(ctx: Ctx) {
       <Text wrap="wrap">3. Walk through the drafts as a story and comment on lines and diagrams.</Text>
       <Text wrap="wrap">4. Approve, and {name} implements.</Text>
       <Text dimColor wrap="wrap">
-        Or start from a review: {name} reviews the code, you decide on each finding, then the fixes go through the same steps.
+        Or start from a review: {name} reviews the code, you decide on each finding, then the fixes go through the same
+        steps.
       </Text>
       {Section(ctx, 'Start')}
       <Text wrap="wrap">

@@ -5,7 +5,14 @@
  */
 import { lastRound, persistNow, persistSoon, type Runtime, withExcerpts } from './board'
 import type { Host } from './host'
-import { answersMessage, approvalMessage, approvalNotes, approvedPlanMarkdown, decisionsMessage, feedbackMessage } from './messages'
+import {
+  answersMessage,
+  approvalMessage,
+  approvalNotes,
+  approvedPlanMarkdown,
+  decisionsMessage,
+  feedbackMessage,
+} from './messages'
 import { nextNoteId, recommendedOption } from './plan'
 import { save } from './storage'
 import type { Finding, Note, NoteKind, NoteTarget, Plan, Triage } from './types'
@@ -89,7 +96,11 @@ export function decisions(host: Host, rt: Runtime) {
       if (!round) return
       await state.notes.update(notes => {
         const isAsked = (n: Note) =>
-          n.round === round.n && !n.isSent && n.kind === 'elaborate' && n.target.kind === 'node' && n.target.node === nodeId
+          n.round === round.n &&
+          !n.isSent &&
+          n.kind === 'elaborate' &&
+          n.target.kind === 'node' &&
+          n.target.node === nodeId
         return notes.some(isAsked)
           ? notes.filter(n => !isAsked(n))
           : [...notes, newNote(notes, round.n, { kind: 'node', node: nodeId }, 'elaborate', '')]
@@ -130,7 +141,7 @@ export function decisions(host: Host, rt: Runtime) {
         host.notify('Add at least one note before submitting, or approve the plan.')
         return
       }
-      const text = feedbackMessage(agent, plan, round, pending, await state.visited.get())
+      const text = feedbackMessage(agent, round, pending, await state.visited.get())
       await save(host, plan, `feedback-${round.n}.md`, text)
       await state.plan.update(p => ({ ...p, isWaiting: true }))
       await host.changed({ kind: 'feedback' })
@@ -148,7 +159,12 @@ export function decisions(host: Host, rt: Runtime) {
       const triage = await state.triage.get()
       // With notes: they go with the approval, and stay listed as sent. Without: dropped.
       const notes = withNotes ? approvalNotes(round, await takePending(host, round.n, typedNote)) : ''
-      const path = await save(host, approved, 'approved-plan.md', approvedPlanMarkdown(approved, round, triage) + (notes ? `\n${notes}\n` : ''))
+      const path = await save(
+        host,
+        approved,
+        'approved-plan.md',
+        approvedPlanMarkdown(approved, round, triage) + (notes ? `\n${notes}\n` : ''),
+      )
       await state.notes.update(all => all.filter(n => !(n.round === round.n && !n.isSent)))
       await state.plan.update(() => approved)
       await state.built.update(() => [])
@@ -180,7 +196,8 @@ export function decisions(host: Host, rt: Runtime) {
       await state.triage.update(all => {
         const next = { ...all }
         for (const f of plan.review?.findings ?? []) {
-          if (f.severity === 'minor' && !next[f.id]?.decision) next[f.id] = { ...(next[f.id] ?? EMPTY_TRIAGE), decision: 'later', choice: null }
+          if (f.severity === 'minor' && !next[f.id]?.decision)
+            next[f.id] = { ...(next[f.id] ?? EMPTY_TRIAGE), decision: 'later', choice: null }
         }
         return next
       })
@@ -213,7 +230,14 @@ export function decisions(host: Host, rt: Runtime) {
       const promoted = await withExcerpts(host, { ...r, findings: [finding] })
       await state.plan.update(p =>
         p.review
-          ? { ...p, review: { ...p.review, findings: [...p.review.findings, ...promoted.findings], filtered: p.review.filtered.filter(f => f.id !== id) } }
+          ? {
+              ...p,
+              review: {
+                ...p.review,
+                findings: [...p.review.findings, ...promoted.findings],
+                filtered: p.review.filtered.filter(f => f.id !== id),
+              },
+            }
           : p,
       )
       persistSoon(host, rt)

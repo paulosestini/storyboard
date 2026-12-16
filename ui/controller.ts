@@ -76,7 +76,13 @@ export async function onBoardEvent(ui: UiState, rt: UiRuntime, event: BoardEvent
   }
 }
 
-export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntime, setFull: (title: string, full: boolean) => Promise<unknown>) {
+export function controller(
+  sb: Storyboard,
+  host: Host,
+  ui: UiState,
+  rt: UiRuntime,
+  setFull: (title: string, full: boolean) => Promise<unknown>,
+) {
   const { state } = host
   const { decide } = sb
   const setView = (patch: Partial<View>) => ui.view.update(v => ({ ...v, ...patch }))
@@ -172,7 +178,9 @@ export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntim
       // A note on the plan has no kind picker: it is a comment.
       const kind = target.kind === 'general' ? 'comment' : (await typedView()).noteKind
       if (!(await decide.addNote(target, kind, text))) return
-      await setView(target.kind === 'general' ? { generalText: '', composeGeneral: false, confirmApprove: false } : CLEAR_NOTE)
+      await setView(
+        target.kind === 'general' ? { generalText: '', composeGeneral: false, confirmApprove: false } : CLEAR_NOTE,
+      )
     },
     commitNote: async target => {
       const view = await typedView()
@@ -184,7 +192,9 @@ export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntim
     openWholeNote: () => void setView({ ...CLEAR_NOTE, composeWhole: true }),
     // Closing the plan note's composer drops what was typed in it.
     toggleGeneralNote: () =>
-      void ui.view.update(v => (v.composeGeneral ? { ...v, composeGeneral: false, generalText: '' } : { ...v, composeGeneral: true })),
+      void ui.view.update(v =>
+        v.composeGeneral ? { ...v, composeGeneral: false, generalText: '' } : { ...v, composeGeneral: true },
+      ),
     setGeneralText: generalText => type({ generalText }),
     commitGeneral: async () => {
       const text = (await typedView()).generalText.trim()
@@ -219,10 +229,14 @@ export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntim
       if (!plan.review) return
       const view = await ui.view.get()
       const shownNow = shownFindings(plan.review, view, triage)
-      const at = Math.max(0, shownNow.findIndex(f => f.id === view.finding))
+      const at = Math.max(
+        0,
+        shownNow.findIndex(f => f.id === view.finding),
+      )
       // Leaving a decided finding kept only because you were on it: it drops out, and
       // the move lands on its neighbour in what is left.
-      const isLeaving = view.undecidedOnly && view.finding !== null && view.finding === view.pinned && !!triage[view.finding]?.decision
+      const isLeaving =
+        view.undecidedOnly && view.finding !== null && view.finding === view.pinned && !!triage[view.finding]?.decision
       const list = isLeaving ? shownNow.filter(f => f.id !== view.finding) : shownNow
       const to = isLeaving ? (step > 0 ? at : at - 1) : at + step
       const next = list[Math.min(list.length - 1, Math.max(0, to))]
@@ -259,7 +273,9 @@ export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntim
     /** What the views call. On an earlier board, everything that would change it does nothing. */
     actions: (isReadOnly: boolean): Actions =>
       isReadOnly
-        ? (Object.fromEntries(Object.entries(all).map(([k, f]) => [k, VIEW_ONLY.has(k as keyof Actions) ? f : () => {}])) as Actions)
+        ? (Object.fromEntries(
+            Object.entries(all).map(([k, f]) => [k, VIEW_ONLY.has(k as keyof Actions) ? f : () => {}]),
+          ) as Actions)
         : all,
 
     /** Lines picked in the line picker drawn with `key`: a finding's code, or a draft. */

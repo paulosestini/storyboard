@@ -330,7 +330,12 @@ export function chaptersOf(plan: Plan, round: Round): Chapter[] {
           .join(', ')}. Open a file to see each reply next to its note.`,
       )
     }
-    opener.push({ id: '_changes', title: `What changed in round ${round.n}`, narrative: lines.join('\n'), focus: round.changedIds })
+    opener.push({
+      id: '_changes',
+      title: `What changed in round ${round.n}`,
+      narrative: lines.join('\n'),
+      focus: round.changedIds,
+    })
   } else if (plan.review) {
     const findings = plan.review.findings
     const fixedBy = (id: string) => round.nodes.filter(n => (n.fixes ?? []).includes(id)).map(n => `\`${n.path}\``)
@@ -456,7 +461,8 @@ export function locateLines(node: DraftNode, fileText: string | null): (FileLine
     })
   }
   const file = fileText === null ? null : fileText.replace(/\r\n?/g, '\n').split('\n')
-  const same = (i: number, text: string) => file !== null && i >= 1 && i <= file.length && file[i - 1]!.trim() === text.trim()
+  const same = (i: number, text: string) =>
+    file !== null && i >= 1 && i <= file.length && file[i - 1]!.trim() === text.trim()
   const find = (text: string, from: number) => {
     if (file === null || isCommon(text)) return null
     for (let i = Math.max(1, from); i <= file.length; i++) if (same(i, text)) return i

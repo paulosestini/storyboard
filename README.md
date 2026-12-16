@@ -65,13 +65,13 @@ Findings you mark **Not a bug** are passed to the next review of the session, so
 
 ### Commands
 
-| Command | What it does |
-| :- | :- |
-| `/storyboard <request>` | Start a plan |
-| `/storyboard review [focus]` | Start a review |
-| `/storyboard` | Reopen the pane |
-| `/storyboard resume` | Reload the newest storyboard from disk and remind Claude where it stands |
-| `/storyboard full` | Open the pane in the whole window |
+| Command                      | What it does                                                             |
+| :--------------------------- | :----------------------------------------------------------------------- |
+| `/storyboard <request>`      | Start a plan                                                             |
+| `/storyboard review [focus]` | Start a review                                                           |
+| `/storyboard`                | Reopen the pane                                                          |
+| `/storyboard resume`         | Reload the newest storyboard from disk and remind Claude where it stands |
+| `/storyboard full`           | Open the pane in the whole window                                        |
 
 ### Several storyboards, follow-ups
 
@@ -108,18 +108,30 @@ Add a folder under `hosts/` with:
 3. Its own entry point, which registers the tools of `core/tools.ts` and calls `storyboard(host, runtime)` when something happens.
 4. To reuse the views, the `Elements` and `Theme` of `ui/elements.ts`, and the global `h` that JSX compiles to. `ui/app.tsx` draws the pane; `ui/controller.ts` handles presses and picks.
 
-### Testing
+### Tools
 
-
-Run Claude Code with your clone loaded (`claude --plugin-dir .`, or clone it into `~/.claude/skills/` as above). Then:
+The plugin has no dependencies, and installing it installs nothing else. The development tools are two packages, [Prettier](https://prettier.io) for formatting and [TypeScript](https://www.typescriptlang.org) for types and linting. They live in `dev/`, and you install them yourself, once per clone:
 
 ```sh
-claude plugin test .       # the tests, in core/ and hosts/claude-code/
-claude plugin validate .   # the manifest
-
-# core/ and ui/ compile without Claude Code's types, so nothing of it can slip in
-npx -p typescript tsc -p core
-npx -p typescript tsc -p ui
+cd dev
+npm ci
 ```
 
-The API types are generated into `.claude-plugin/types/` (ignored by git) when Claude Code first loads the plugin. After that, `npx -p typescript tsc -p . --noEmit` type-checks it.
+Then, from `dev/`:
+
+```sh
+npm run check    # everything below, changing nothing
+npm run format   # format the code (format:check only reports)
+npm run lint     # types, unused code, the borders between the layers, the plugin's manifest
+npm test
+```
+
+To type-check `hosts/` too, load the plugin once (`claude --plugin-dir .`), which generates the API types into `.claude-plugin/types/` (ignored by git), then run `dev/node_modules/.bin/tsc -p . --noEmit` from the root.
+
+### Dependencies
+
+- **Keep them few.** Neither tool has dependencies of its own. ESLint with TypeScript support would add over 90 packages, so the compiler does the linting.
+- **Pinned.** `dev/package.json` names exact versions, and the lockfile holds a checksum of each package. Use `npm ci`, which installs exactly that; `npm install` is for changing a version.
+- **No install scripts.** `dev/.npmrc` stops packages from running code while they are installed.
+- **Update on purpose.** Choose a version that has been out for a few weeks, then run `npm audit signatures` and read the lockfile's diff.
+- **Never in the root.** When a plugin has a lockfile there, Claude Code installs its packages on the user's machine, development ones included. `.gitignore` blocks `package.json` and lockfiles there.

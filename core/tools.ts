@@ -74,7 +74,10 @@ const PRESENT: ToolDefinition = {
       mode: { type: 'string', enum: ['full', 'patch'] },
       title: { type: 'string' },
       summary: { type: 'string', description: 'Markdown: the solution in two to four sentences.' },
-      changes: { type: 'string', description: 'Patch mode: markdown summary of what changed since the last round, and why.' },
+      changes: {
+        type: 'string',
+        description: 'Patch mode: markdown summary of what changed since the last round, and why.',
+      },
       nodes: {
         type: 'array',
         items: {
@@ -90,7 +93,8 @@ const PRESENT: ToolDefinition = {
             language: { type: 'string', description: 'Highlighter language id, e.g. "python".' },
             draft: {
               type: 'string',
-              description: 'The sketch. Line prefixes: "+ " new, "- " removed, "  " (two spaces) existing context, verbatim from the file and kept short, "… " elided. For an existing file, start each hunk with "@@ <line>": the line in the current file where it starts. Placeholders as TODO(draft): <what is left open>.',
+              description:
+                'The sketch. Line prefixes: "+ " new, "- " removed, "  " (two spaces) existing context, verbatim from the file and kept short, "… " elided. For an existing file, start each hunk with "@@ <line>": the line in the current file where it starts. Placeholders as TODO(draft): <what is left open>.',
             },
             fixes: { ...stringList, description: 'Review boards: the finding ids this change fixes.' },
           },

@@ -7,8 +7,9 @@
  * The contract (types/index.d.ts) may import nothing, so it holds `unknown` values, and
  * this is the one place that says what they are.
  */
-import { atom, read, update } from 'claude-code'
+
 import type { EngineInterface } from 'claude-code'
+import { atom, read, update } from 'claude-code'
 
 import type { CoreState, Slot } from '../../core/host'
 import { EMPTY_PLAN } from '../../core/plan'
@@ -36,18 +37,48 @@ type CoreSlots = { [K in keyof CoreState]: Slot<CoreState[K]> }
 export function stateOf($: EngineInterface): { core: CoreSlots; ui: UiState } {
   return {
     core: {
-      plan: slot(() => read($, planAtom), fn => update($, planAtom, fn)),
-      notes: slot(() => read($, notesAtom), fn => update($, notesAtom, fn)),
-      answers: slot(() => read($, answersAtom), fn => update($, answersAtom, fn)),
-      triage: slot(() => read($, triageAtom), fn => update($, triageAtom, fn)),
-      built: slot(() => read($, builtAtom), fn => update($, builtAtom, fn)),
-      visited: slot(() => read($, visitedAtom), fn => update($, visitedAtom, fn)),
-      agents: slot(() => read($, agentsAtom), fn => update($, agentsAtom, fn)),
-      boards: slot(() => read($, boardsAtom), fn => update($, boardsAtom, fn)),
+      plan: slot(
+        () => read($, planAtom),
+        fn => update($, planAtom, fn),
+      ),
+      notes: slot(
+        () => read($, notesAtom),
+        fn => update($, notesAtom, fn),
+      ),
+      answers: slot(
+        () => read($, answersAtom),
+        fn => update($, answersAtom, fn),
+      ),
+      triage: slot(
+        () => read($, triageAtom),
+        fn => update($, triageAtom, fn),
+      ),
+      built: slot(
+        () => read($, builtAtom),
+        fn => update($, builtAtom, fn),
+      ),
+      visited: slot(
+        () => read($, visitedAtom),
+        fn => update($, visitedAtom, fn),
+      ),
+      agents: slot(
+        () => read($, agentsAtom),
+        fn => update($, agentsAtom, fn),
+      ),
+      boards: slot(
+        () => read($, boardsAtom),
+        fn => update($, boardsAtom, fn),
+      ),
     },
     ui: {
-      view: slot<View>(() => read($, viewAtom), fn => update($, viewAtom, fn)),
-      viewing: slot<Saved | null>(() => read($, viewingAtom), fn => update($, viewingAtom, fn)),
+      view: slot<View>(
+        () => read($, viewAtom),
+        fn => update($, viewAtom, fn),
+      ),
+      viewing: slot<Saved | null>(
+        () => read($, viewingAtom),
+        fn => update($, viewingAtom, fn),
+      ),
     },
   }
 }

@@ -88,7 +88,7 @@ function wrap(text: string, width: number): string[] {
   const out: string[] = []
   let line = ''
   for (const word of text.split(/\s+/).filter(Boolean)) {
-    for (let w = word; w.length > 0; ) {
+    for (let w = word; w.length > 0;) {
       const room = line ? width - line.length - 1 : width
       if (w.length <= room) {
         line = line ? `${line} ${w}` : w
@@ -108,11 +108,31 @@ function wrap(text: string, width: number): string[] {
   return out
 }
 
-const clip = (text: string, width: number) => (text.length <= width ? text : `${text.slice(0, Math.max(0, width - 1))}…`)
+const clip = (text: string, width: number) =>
+  text.length <= width ? text : `${text.slice(0, Math.max(0, width - 1))}…`
 
-type Item = { id: string; real: boolean; w: number; h: number; x: number; lines: string[]; sub: string | null; edge: string }
+type Item = {
+  id: string
+  real: boolean
+  w: number
+  h: number
+  x: number
+  lines: string[]
+  sub: string | null
+  edge: string
+}
 type Link = { edge: string; top: string; bottom: string; arrowDown: boolean; arrowUp: boolean }
-type Seg = { edge: string; p: string; q: string; px: number; qx: number; ch: number; arrowDown: boolean; arrowUp: boolean; same: boolean }
+type Seg = {
+  edge: string
+  p: string
+  q: string
+  px: number
+  qx: number
+  ch: number
+  arrowDown: boolean
+  arrowUp: boolean
+  same: boolean
+}
 
 function build(d: Diagram, o: Opts, maxWidth: number): Layout | null {
   const known = new Set(d.nodes.map(n => n.id))
@@ -132,7 +152,16 @@ function build(d: Diagram, o: Opts, maxWidth: number): Layout | null {
     const lines = wrap(n.label, o.label)
     const inner = Math.max(...lines.map(l => l.length), n.group ? Math.min(n.group.length, o.label) : 0, 1)
     const sub = n.group ? clip(n.group, inner) : null
-    items.set(n.id, { id: n.id, real: true, w: inner + 4, h: lines.length + (sub ? 1 : 0) + 2, x: 0, lines, sub, edge: '' })
+    items.set(n.id, {
+      id: n.id,
+      real: true,
+      w: inner + 4,
+      h: lines.length + (sub ? 1 : 0) + 2,
+      x: 0,
+      lines,
+      sub,
+      edge: '',
+    })
   }
 
   // Arrows become links between consecutive layers, through placeholders.
@@ -232,10 +261,30 @@ function build(d: Diagram, o: Opts, maxWidth: number): Layout | null {
   // Ports and channels, gap by gap.
   const gaps: Seg[][] = Array.from({ length: n }, () => [])
   for (const l of links) {
-    gaps[layerOf.get(l.top)!]!.push({ edge: l.edge, p: l.top, q: l.bottom, px: 0, qx: 0, ch: -1, arrowDown: l.arrowDown, arrowUp: l.arrowUp, same: false })
+    gaps[layerOf.get(l.top)!]!.push({
+      edge: l.edge,
+      p: l.top,
+      q: l.bottom,
+      px: 0,
+      qx: 0,
+      ch: -1,
+      arrowDown: l.arrowDown,
+      arrowUp: l.arrowUp,
+      same: false,
+    })
   }
   for (const s of same) {
-    gaps[layerOf.get(s.from)!]!.push({ edge: s.edge, p: s.from, q: s.to, px: 0, qx: 0, ch: -1, arrowDown: false, arrowUp: true, same: true })
+    gaps[layerOf.get(s.from)!]!.push({
+      edge: s.edge,
+      p: s.from,
+      q: s.to,
+      px: 0,
+      qx: 0,
+      ch: -1,
+      arrowDown: false,
+      arrowUp: true,
+      same: true,
+    })
   }
   const spread = (it: Item, k: number, j: number) => {
     if (!it.real) return it.x
@@ -343,7 +392,15 @@ function build(d: Diagram, o: Opts, maxWidth: number): Layout | null {
     run(i.x, tops[L]!, i.x, tops[L]! + layerH[L]! - 1, i.edge)
     bits[tops[L]!]![i.x]! |= N
     bits[tops[L]! + layerH[L]! - 1]![i.x]! |= S
-    paths.push({ edge: i.edge, points: [[i.x, tops[L]!], [i.x, tops[L]! + layerH[L]! - 1]], arrowStart: false, arrowEnd: false })
+    paths.push({
+      edge: i.edge,
+      points: [
+        [i.x, tops[L]!],
+        [i.x, tops[L]! + layerH[L]! - 1],
+      ],
+      arrowStart: false,
+      arrowEnd: false,
+    })
   }
   gaps.forEach((segs, g) => {
     const gapTop = tops[g]! + layerH[g]!
@@ -370,8 +427,7 @@ function build(d: Diagram, o: Opts, maxWidth: number): Layout | null {
       if (s.same) glyph.set(at(s.qx, ey), { ch: '▲', kind: 'arrow', edge: s.edge })
       const from: [number, number] = [s.px, exitRow(s.p)]
       const to: [number, number] = [s.qx, s.same ? exitRow(s.q) : entryRow(s.q)]
-      const points: [number, number][] =
-        s.ch >= 0 ? [from, [s.px, chy], [s.qx, chy], to] : [from, to]
+      const points: [number, number][] = s.ch >= 0 ? [from, [s.px, chy], [s.qx, chy], to] : [from, to]
       paths.push({ edge: s.edge, points, arrowStart: s.arrowUp && !s.same, arrowEnd: s.arrowDown || s.same })
     }
   })
@@ -379,7 +435,9 @@ function build(d: Diagram, o: Opts, maxWidth: number): Layout | null {
   const grid: Cell[][] = Array.from({ length: height }, (_, yy) =>
     Array.from({ length: cols }, (_, x) => {
       const b = bits[yy]![x]!
-      return b ? { ch: LINE[b] ?? '┼', kind: 'edge' as const, edges: owners[yy]![x]! } : { ch: ' ', kind: 'space' as const }
+      return b
+        ? { ch: LINE[b] ?? '┼', kind: 'edge' as const, edges: owners[yy]![x]! }
+        : { ch: ' ', kind: 'space' as const }
     }),
   )
   const boxes: LaidBox[] = []
@@ -416,13 +474,19 @@ function build(d: Diagram, o: Opts, maxWidth: number): Layout | null {
   for (const [key, g] of glyph) {
     const [x, yy] = key.split(',').map(Number) as [number, number]
     const cell = grid[yy]![x]!
-    grid[yy]![x] = { ...cell, ch: g.ch, kind: g.kind === 'border' ? cell.kind : g.kind, edges: g.edge ? [g.edge] : cell.edges }
+    grid[yy]![x] = {
+      ...cell,
+      ch: g.ch,
+      kind: g.kind === 'border' ? cell.kind : g.kind,
+      edges: g.edge ? [g.edge] : cell.edges,
+    }
   }
 
   // Labels beside the arrowhead's line where they fit; else a letter.
   const labels: Layout['labels'] = []
   const markers = new Map<string, string>()
-  const isFree = (x: number, yy: number) => x >= 0 && x < cols && yy >= 0 && yy < height && grid[yy]![x]!.kind === 'space'
+  const isFree = (x: number, yy: number) =>
+    x >= 0 && x < cols && yy >= 0 && yy < height && grid[yy]![x]!.kind === 'space'
   /** Free cells in a row from `x` going `dir` (±1), keeping a blank cell before. */
   const freeRun = (x: number, yy: number, dir: 1 | -1) => {
     if (!isFree(x - dir, yy)) return 0
@@ -466,7 +530,8 @@ function build(d: Diagram, o: Opts, maxWidth: number): Layout | null {
     }
     const placed = best !== null
     if (best) {
-      for (let k = 0; k < best.text.length; k++) grid[best.y]![best.x + k] = { ch: best.text[k]!, kind: 'elabel', edges: [id] }
+      for (let k = 0; k < best.text.length; k++)
+        grid[best.y]![best.x + k] = { ch: best.text[k]!, kind: 'elabel', edges: [id] }
       labels.push({ edge: id, ...best })
     }
     if (!placed) {
@@ -532,6 +597,9 @@ export function layers(d: Diagram): string[][] {
     return k
   }
   const rows: string[][] = []
-  for (const id of ids) (rows[depthOf(id)] ??= []).push(id)
+  for (const id of ids) {
+    const depth = depthOf(id)
+    rows[depth] = [...(rows[depth] ?? []), id]
+  }
   return rows.filter(l => l && l.length > 0)
 }

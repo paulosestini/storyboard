@@ -3,7 +3,17 @@
  * makes one per event from its `Host`, and one `Runtime` for as long as it runs.
  */
 import type { ToolName } from './agent'
-import { dismissedOf, EMPTY_SAVED, lastRound, loadBoard, persistNow, persistSoon, restore, resumeContext, type Runtime } from './board'
+import {
+  dismissedOf,
+  EMPTY_SAVED,
+  lastRound,
+  loadBoard,
+  persistNow,
+  persistSoon,
+  type Runtime,
+  restore,
+  resumeContext,
+} from './board'
 import { callTool, type ToolInput } from './calls'
 import { decisions } from './decide'
 import type { Host } from './host'
@@ -54,7 +64,15 @@ export function storyboard(host: Host, rt: Runtime) {
     const earlier = (await state.boards.get()).filter(b => b.phase !== 'idle')
     const seq = Math.max(plan.seq, ...earlier.map(b => b.seq), 0) + 1
     const title = isReview ? (request ? `Review: ${request}`.slice(0, 40) : 'Code review') : request.slice(0, 40)
-    const started: Plan = { ...EMPTY_PLAN, sessionId: await host.sessionId(), seq, request, isWaiting: true, title, kind }
+    const started: Plan = {
+      ...EMPTY_PLAN,
+      sessionId: await host.sessionId(),
+      seq,
+      request,
+      isWaiting: true,
+      title,
+      kind,
+    }
     await loadBoard(host, rt, { ...EMPTY_SAVED, plan: started }, { kind: 'started', board: kind })
     await host.open(isReview ? title : '')
     if (isReview) {
@@ -71,7 +89,9 @@ export function storyboard(host: Host, rt: Runtime) {
           ? `Review #${seq} started${request ? ` (${request})` : ''}. ${agent.name} will review the uncommitted changes, or what you named, and come back with findings to decide on.`
           : `Storyboard #${seq} started. ${agent.name} will read your references and come back with points to clarify.`,
         earlier.length > 0 ? `It knows about the ${earlier.length} earlier storyboard(s) of this session.` : '',
-        left.length > 0 ? `Not finished, still in the list: ${left.map(b => `#${b.seq} "${b.title}"`).join(', ')}.` : '',
+        left.length > 0
+          ? `Not finished, still in the list: ${left.map(b => `#${b.seq} "${b.title}"`).join(', ')}.`
+          : '',
       ]
         .filter(Boolean)
         .join(' '),
@@ -100,7 +120,9 @@ export function storyboard(host: Host, rt: Runtime) {
         if ((await state.plan.get()).sessionId === (await host.sessionId())) return
         const saved = await restore(host, rt)
         if (saved && isWatched && !isFinished(saved.plan.phase)) {
-          host.notify(`Storyboard: "${saved.plan.title}" is in progress in this session. Run ${agent.command} to reopen it.`)
+          host.notify(
+            `Storyboard: "${saved.plan.title}" is in progress in this session. Run ${agent.command} to reopen it.`,
+          )
         }
       } catch (error) {
         host.notify(`Storyboard could not load this session's storyboards: ${String(error)}`)
@@ -147,7 +169,9 @@ export function storyboard(host: Host, rt: Runtime) {
     fileWritten: async (path: string) => {
       const plan = await state.plan.get()
       if (!isApprovedPhase(plan.phase)) return
-      const node = lastRound(plan)?.nodes.find(n => path === n.path || path.endsWith(`/${n.path.replace(/^\.?\//, '')}`))
+      const node = lastRound(plan)?.nodes.find(
+        n => path === n.path || path.endsWith(`/${n.path.replace(/^\.?\//, '')}`),
+      )
       if (!node) return
       await state.built.update(list => (list.includes(node.id) ? list : [...list, node.id]))
       persistSoon(host, rt)

@@ -67,16 +67,24 @@ async function findings(host: Host, input: ToolInput): Promise<ToolReply> {
   const { state } = host
   const plan = await state.plan.get()
   if (plan.rounds.length > 0 || isFinished(plan.phase)) {
-    return { deny: `The fixes are already drafted: revise them with present (mode "patch"), or start a new review with the user (${host.agent.command} review).` }
+    return {
+      deny: `The fixes are already drafted: revise them with present (mode "patch"), or start a new review with the user (${host.agent.command} review).`,
+    }
   }
   const review = await withExcerpts(host, toReview(input, plan.review))
   if (review.findings.length === 0 && review.filtered.length === 0) {
-    return { deny: 'findings needs at least one finding (or filtered candidate). If the review found nothing, tell the user in your reply instead.' }
+    return {
+      deny: 'findings needs at least one finding (or filtered candidate). If the review found nothing, tell the user in your reply instead.',
+    }
   }
   const warnings: string[] = []
   for (const f of review.findings) {
-    if (!f.isFileRead) warnings.push(`${f.path || '(no path)'} (finding ${f.id}) could not be read: give paths relative to the project root`)
-    else if (f.line > 0 && f.excerpt.length === 0) warnings.push(`finding ${f.id}: line ${f.line} is past the end of ${f.path}`)
+    if (!f.isFileRead)
+      warnings.push(
+        `${f.path || '(no path)'} (finding ${f.id}) could not be read: give paths relative to the project root`,
+      )
+    else if (f.line > 0 && f.excerpt.length === 0)
+      warnings.push(`finding ${f.id}: line ${f.line} is past the end of ${f.path}`)
   }
   const ids = await ensureIds(host, plan)
   const next: Plan = {
@@ -93,11 +101,14 @@ async function findings(host: Host, input: ToolInput): Promise<ToolReply> {
   // A discussed finding is decided again, now with the agent's answer.
   await state.triage.update(all => {
     const out = { ...all }
-    for (const f of review.findings) if (out[f.id]?.decision === 'discuss' && f.reply) out[f.id] = { ...out[f.id]!, decision: null }
+    for (const f of review.findings)
+      if (out[f.id]?.decision === 'discuss' && f.reply) out[f.id] = { ...out[f.id]!, decision: null }
     return out
   })
   await state.agents.update(() => [])
-  const firstReply = review.findings.find(f => f.reply && (plan.review?.findings.find(o => o.id === f.id)?.reply ?? null) !== f.reply)
+  const firstReply = review.findings.find(
+    f => f.reply && (plan.review?.findings.find(o => o.id === f.id)?.reply ?? null) !== f.reply,
+  )
   await host.changed({ kind: 'findings', open: firstReply?.id ?? null })
   await save(host, next, `findings-${review.n}.json`, JSON.stringify(review, null, 2))
   await persistNow(host)
@@ -114,18 +125,29 @@ async function findings(host: Host, input: ToolInput): Promise<ToolReply> {
 async function verify(host: Host, input: ToolInput): Promise<ToolReply> {
   const { state } = host
   const plan = await state.plan.get()
-  if (!plan.review || !isApprovedPhase(plan.phase)) return { deny: 'verify is for a review whose fixes were approved and implemented.' }
+  if (!plan.review || !isApprovedPhase(plan.phase))
+    return { deny: 'verify is for a review whose fixes were approved and implemented.' }
   const results: Verdict[] = (Array.isArray(input.results) ? input.results : [])
     .filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null)
-    .map((x): Verdict => ({ id: String(x.id ?? ''), status: x.status === 'open' ? 'open' : 'resolved', note: typeof x.note === 'string' ? x.note : '' }))
+    .map((x): Verdict => ({
+      id: String(x.id ?? ''),
+      status: x.status === 'open' ? 'open' : 'resolved',
+      note: typeof x.note === 'string' ? x.note : '',
+    }))
     .filter(v => v.id !== '')
   if (results.length === 0) return { deny: 'verify needs a result per fixed finding.' }
   const verdicts = [...plan.verdicts.filter(v => !results.some(r => r.id === v.id)), ...results]
   await state.plan.update(p => ({ ...p, verdicts }))
   await persistNow(host)
   const open = results.filter(r => r.status === 'open')
-  host.notify(open.length ? `Review: ${open.length} finding(s) still open` : `Review: all ${results.length} checked finding(s) resolved`)
-  return { result: `Recorded ${results.length} result(s) in the Storyboard pane${open.length ? `; ${open.length} still open: tell the user what is left` : ''}.` }
+  host.notify(
+    open.length
+      ? `Review: ${open.length} finding(s) still open`
+      : `Review: all ${results.length} checked finding(s) resolved`,
+  )
+  return {
+    result: `Recorded ${results.length} result(s) in the Storyboard pane${open.length ? `; ${open.length} still open: tell the user what is left` : ''}.`,
+  }
 }
 
 /** What in a round the user could not see or follow, for the agent to correct in a patch. */
@@ -142,7 +164,9 @@ async function roundWarnings(host: Host, plan: Plan, round: Round): Promise<stri
   for (const node of round.nodes) {
     if (node.change === 'add') continue
     if (node.isFileRead === false) {
-      warnings.push(`${node.path} (node "${node.id}") could not be read: give paths relative to the project root, and mark new files change "add"`)
+      warnings.push(
+        `${node.path} (node "${node.id}") could not be read: give paths relative to the project root, and mark new files change "add"`,
+      )
       continue
     }
     const unplaced = unplacedLines(node)
@@ -197,7 +221,12 @@ async function present(host: Host, input: ToolInput): Promise<ToolReply> {
   )
 }
 
-const HANDLERS: Record<ToolName, (host: Host, input: ToolInput) => Promise<ToolReply>> = { clarify, present, findings, verify }
+const HANDLERS: Record<ToolName, (host: Host, input: ToolInput) => Promise<ToolReply>> = {
+  clarify,
+  present,
+  findings,
+  verify,
+}
 
 /** What a call that failed could not do. */
 const FAILED: Record<ToolName, string> = {

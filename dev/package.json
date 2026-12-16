@@ -1,0 +1,16 @@
+{
+  "name": "storyboard-dev",
+  "private": true,
+  "description": "Development tools only. Kept out of the plugin's root on purpose: Claude Code installs what a lockfile there lists.",
+  "scripts": {
+    "check": "npm run format:check && npm run lint && npm test",
+    "format": "cd .. && prettier --write .",
+    "format:check": "cd .. && prettier --check .",
+    "lint": "cd .. && tsc -p core && tsc -p ui && ! grep -rnE \"['\\\"][^'\\\"]*/hosts/\" ui && claude plugin validate .",
+    "test": "cd .. && claude plugin test ."
+  },
+  "devDependencies": {
+    "prettier": "3.9.10",
+    "typescript": "6.0.3"
+  }
+}

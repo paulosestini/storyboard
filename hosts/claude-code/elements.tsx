@@ -4,7 +4,7 @@ import type { ButtonProps, ClientProps, ElementChildren, ElementConstructor } fr
 import type { DecisionPickerProps, Elements, LinePickerProps } from '../../ui/elements'
 
 /** The surface's element table, as `$.ui.resolve(e)` returns it. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// Each surface has a table of its own; `Elements` types what is used.
 export type Native = Record<string, any>
 
 type Keyed<P> = P & { key?: string; children?: unknown }
@@ -49,9 +49,18 @@ function withListButton(ui: Native): Native {
     const lit = { underline: true, dimColor: false, ...hover, scope }
     const content: El =
       kids.length === 1 && typeof kids[0] === 'object'
-        ? { ...kids[0], props: { ...(dimColor ? { dimColor: true } : {}), ...kids[0].props }, hover: { ...lit, ...kids[0].hover, scope } }
+        ? {
+            ...kids[0],
+            props: { ...(dimColor ? { dimColor: true } : {}), ...kids[0].props },
+            hover: { ...lit, ...kids[0].hover, scope },
+          }
         : Text({ dimColor, hover: lit, children: kids.length > 0 ? kids : (p.label ?? '') })
-    return Native({ ...rest, label: p.label ?? (textOf(kids) || ' '), plain: true, children: Box({ flexDirection: 'column', children: [content] }) })
+    return Native({
+      ...rest,
+      label: p.label ?? (textOf(kids) || ' '),
+      plain: true,
+      children: Box({ flexDirection: 'column', children: [content] }),
+    })
   }
   return { ...ui, ListButton }
 }

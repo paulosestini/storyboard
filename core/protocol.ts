@@ -26,7 +26,11 @@ const loadStep = (agent: AgentProfile, kind: BoardKind) =>
 export function earlierBoards(boards: Board[]): string {
   if (boards.length === 0) return ''
   const lines = boards.map(b => {
-    const where = b.dir ? (isApprovedPhase(b.phase) ? `approved plan: \`${b.dir}/approved-plan.md\`` : `files: \`${b.dir}/\``) : ''
+    const where = b.dir
+      ? isApprovedPhase(b.phase)
+        ? `approved plan: \`${b.dir}/approved-plan.md\``
+        : `files: \`${b.dir}/\``
+      : ''
     return `- #${b.seq} ${b.kind === 'review' ? 'review ' : ''}"${b.title}": ${b.phase}${b.rounds ? `, ${b.rounds} round(s)` : ''}${where ? `; ${where}` : ''}`
   })
   return `
@@ -44,7 +48,9 @@ const noteKinds = () =>
 /** The draft rules both protocols share: the format itself is in the `draft` field's description. */
 const DRAFTS = `\`draft\` is a SKETCH (5-40 lines), not the implementation; follow the format in the tool's \`draft\` description. The pane places each hunk in the file by its \`@@ <line>\` and checks the verbatim lines against it.`
 
-const revise = (agent: AgentProfile) => `call \`${agent.tool('present')}\` with \`mode: "patch"\`: only the nodes, diagrams and chapters that changed (same ids; dropped ids in \`removed\`; \`edges\`, when sent, is the full list), a \`changes\` summary, and one \`noteResponses\` entry per note. What each note kind expects:
+const revise = (
+  agent: AgentProfile,
+) => `call \`${agent.tool('present')}\` with \`mode: "patch"\`: only the nodes, diagrams and chapters that changed (same ids; dropped ids in \`removed\`; \`edges\`, when sent, is the full list), a \`changes\` summary, and one \`noteResponses\` entry per note. What each note kind expects:
 ${noteKinds()}
    Use "needs-discussion" when a note can't be settled without the user; say what you need in the reply.`
 
@@ -83,9 +89,15 @@ The user marked these as not a bug. Do not report them again unless the code aro
 ${dismissed.map(d => `- #${d.seq} ${d.where} "${d.title}"${d.reason ? `: ${d.reason}` : ''}`).join('\n')}`
 }
 
-export function reviewProtocol(agent: AgentProfile, request: string, earlier: Board[] = [], dismissed: Dismissed[] = []): string {
+export function reviewProtocol(
+  agent: AgentProfile,
+  request: string,
+  earlier: Board[] = [],
+  dismissed: Dismissed[] = [],
+): string {
   const rules = [
-    agent.subagents && `   - Review it yourself. Spawn subagents (${agent.subagents}) ONLY if the request asks for agents or a parallel/multi-agent review.`,
+    agent.subagents &&
+      `   - Review it yourself. Spawn subagents (${agent.subagents}) ONLY if the request asks for agents or a parallel/multi-agent review.`,
     agent.skillExample && `   - Do not use skills (such as ${agent.skillExample}) unless the request names one.`,
   ].filter(Boolean)
   return `# Storyboard review

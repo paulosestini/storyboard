@@ -125,7 +125,9 @@ export function pendingNotes(ctx: Ctx): Note[] {
 }
 
 export function notesOnNode(ctx: Ctx, nodeId: string): Note[] {
-  return pendingNotes(ctx).filter(x => (x.target.kind === 'lines' || x.target.kind === 'node') && x.target.node === nodeId)
+  return pendingNotes(ctx).filter(
+    x => (x.target.kind === 'lines' || x.target.kind === 'node') && x.target.node === nodeId,
+  )
 }
 
 const SEVERITY_TONE: Record<Severity, Tone> = { critical: 'error', important: 'warning', minor: 'info' }
