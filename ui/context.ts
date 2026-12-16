@@ -1,9 +1,8 @@
-
-import type { Answer, Board, Note, NoteKind, NoteTarget, Phase, Plan, Round, Screen, Severity, Triage, View } from '../../types'
-
-/** The surface's element table, as `$.ui.resolve(e)` returns it. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type UI = Record<string, any>
+/** What every view receives, and the wording they share. */
+import type { AgentProfile } from '../core/agent'
+import type { Answer, Board, Note, NoteKind, NoteTarget, Phase, Plan, Round, Severity, Triage } from '../core/types'
+import type { Elements, Theme, Tone } from './elements'
+import type { Screen, View } from './view'
 
 export type Actions = {
   go: (screen: Screen) => void
@@ -42,7 +41,7 @@ export type Actions = {
   // Reviews: the findings screen.
   openFinding: (id: string | null) => void
   /** The next (1) or previous (-1) finding of those shown. */
-  moveFinding: (step: number) => void
+  moveFinding: (step: number) => void | Promise<void>
   /** Opens the comment composer on a finding, with its comment to edit. */
   openComment: (id: string) => void
   setCommentText: (text: string) => void
@@ -56,7 +55,7 @@ export type Actions = {
   /** Both filters off: every finding shown. */
   showAllFindings: () => void
   toggleFiltered: () => void
-  /** Every undecided finding Claude recommends a fix for: fix that way. */
+  /** Every undecided finding the agent recommends a fix for: fix that way. */
   acceptRecommended: () => void
   /** Every undecided minor finding: later. */
   deferMinor: () => void
@@ -66,7 +65,9 @@ export type Actions = {
 }
 
 export type Ctx = {
-  ui: UI
+  ui: Elements
+  theme: Theme
+  agent: AgentProfile
   columns: number
   plan: Plan
   round: Round | undefined
@@ -89,7 +90,7 @@ export type Ctx = {
   isFull: boolean
   /** A review's decisions, by finding id. */
   triage: { [findingId: string]: Triage }
-  /** Agents Claude started for the review in progress. */
+  /** Subagents started for the review in progress. */
   agents: string[]
 }
 
@@ -106,13 +107,14 @@ export const PHASE_LABEL: Record<Phase, string> = {
 
 export const KINDS: NoteKind[] = ['comment', 'question', 'change', 'elaborate']
 
-/** What each kind asks of Claude, in the user's words: shown under the kind chips. */
-export const KIND_HINT: Record<NoteKind, string> = {
-  comment: 'A thought or context. Claude takes it into account; it need not change anything.',
-  question: 'You want an explanation. Claude answers it, and changes the draft only if needed.',
-  change: 'You want it done differently. Claude changes the draft, or explains why not.',
-  elaborate: 'Too sketchy. Claude replaces placeholders with concrete code here.',
-}
+/** What each kind asks of the agent, in the user's words: shown under the kind chips. */
+export const kindHint = ({ name }: AgentProfile, kind: NoteKind): string =>
+  ({
+    comment: `A thought or context. ${name} takes it into account; it need not change anything.`,
+    question: `You want an explanation. ${name} answers it, and changes the draft only if needed.`,
+    change: `You want it done differently. ${name} changes the draft, or explains why not.`,
+    elaborate: `Too sketchy. ${name} replaces placeholders with concrete code here.`,
+  })[kind]
 
 export const KIND_GLYPH: Record<NoteKind, string> = { comment: '●', question: '?', change: '✎', elaborate: '⤢' }
 
@@ -126,6 +128,6 @@ export function notesOnNode(ctx: Ctx, nodeId: string): Note[] {
   return pendingNotes(ctx).filter(x => (x.target.kind === 'lines' || x.target.kind === 'node') && x.target.node === nodeId)
 }
 
-
-export const SEVERITY_COLOR: Record<Severity, string> = { critical: 'error', important: 'warning', minor: 'suggestion' }
+const SEVERITY_TONE: Record<Severity, Tone> = { critical: 'error', important: 'warning', minor: 'info' }
+export const severityColor = (ctx: Ctx, severity: Severity) => ctx.theme[SEVERITY_TONE[severity]]
 export const SEVERITY_LABEL: Record<Severity, string> = { critical: 'CRIT', important: 'IMPT', minor: 'MINR' }

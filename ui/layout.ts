@@ -13,8 +13,7 @@
  *    target's top border, as connected lines with rounded corners and junctions.
  * 5. Labels: beside the arrow where they fit, else a letter the legend explains.
  */
-import type { Diagram } from '../types'
-import { layers } from './plan'
+import type { Diagram } from '../core/types'
 
 export type CellKind = 'space' | 'border' | 'label' | 'sub' | 'edge' | 'arrow' | 'elabel' | 'marker'
 
@@ -485,4 +484,54 @@ function build(d: Diagram, o: Opts, maxWidth: number): Layout | null {
 
   const used = Math.max(width, ...grid.map(row => row.reduce((m, c, x) => (c.kind === 'space' ? m : x + 1), 0)))
   return { width: used, height, grid: grid.map(row => row.slice(0, used)), boxes, paths, labels, markers }
+}
+
+// ---------- layering ----------
+
+/**
+ * Longest-path layering: each node one layer below the deepest node pointing at it.
+ * Loops are broken first: a depth-first search from the sources (then in the given
+ * order) treats an edge back to a node still on its path as pointing the other way,
+ * so a cycle lays out top to bottom and its closing arrow is drawn pointing up.
+ */
+export function layers(d: Diagram): string[][] {
+  const ids = d.nodes.map(n => n.id)
+  const known = new Set(ids)
+  const edges = d.edges.filter(e => known.has(e.from) && known.has(e.to) && e.from !== e.to)
+  const out = new Map<string, string[]>(ids.map(id => [id, []]))
+  const indegree = new Map<string, number>(ids.map(id => [id, 0]))
+  for (const e of edges) {
+    out.get(e.from)!.push(e.to)
+    indegree.set(e.to, indegree.get(e.to)! + 1)
+  }
+  const state = new Map<string, 'open' | 'done'>()
+  const forward: [string, string][] = []
+  const visit = (id: string) => {
+    state.set(id, 'open')
+    for (const to of out.get(id)!) {
+      const s = state.get(to)
+      if (s === 'open') forward.push([to, id])
+      else {
+        forward.push([id, to])
+        if (s === undefined) visit(to)
+      }
+    }
+    state.set(id, 'done')
+  }
+  for (const id of [...ids.filter(id => indegree.get(id) === 0), ...ids]) if (!state.has(id)) visit(id)
+  // Longest path over the now acyclic edges, in topological order.
+  const preds = new Map<string, string[]>(ids.map(id => [id, []]))
+  for (const [a, b] of forward) preds.get(b)!.push(a)
+  const depth = new Map<string, number>()
+  const depthOf = (id: string): number => {
+    const known = depth.get(id)
+    if (known !== undefined) return known
+    depth.set(id, 0)
+    const k = Math.max(0, ...preds.get(id)!.map(p => depthOf(p) + 1))
+    depth.set(id, k)
+    return k
+  }
+  const rows: string[][] = []
+  for (const id of ids) (rows[depthOf(id)] ??= []).push(id)
+  return rows.filter(l => l && l.length > 0)
 }

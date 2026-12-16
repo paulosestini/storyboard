@@ -1,0 +1,6 @@
+{
+  "extends": "../core/tsconfig.json",
+  "compilerOptions": { "jsx": "react", "jsxFactory": "h", "rootDir": ".." },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["**/*.test.ts", "**/*.test.tsx"]
+}

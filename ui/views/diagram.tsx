@@ -1,7 +1,6 @@
-import { layoutDiagram, type Cell, type Layout } from '../layout'
-import { layers } from '../plan'
-import { isLocked, nodeLabel } from '../util'
-import { pendingNotes, type Ctx } from './common'
+import { layers, layoutDiagram, type Cell, type Layout } from '../layout'
+import { isLocked, nodeLabel } from '../../core/util'
+import { pendingNotes, type Ctx } from '../context'
 import { ActionBar, Composer, Hints, ICON, LinkRow, NoteRow, Section } from './kit'
 
 const edgeId = (from: string, to: string) => `${from}->${to}`
@@ -29,13 +28,13 @@ export function DiagramView(ctx: Ctx) {
         : `box “${label(picked)}”`
   // An arrow in a list: picked in the accent, noted in blue, else dim.
   const Arrow = (id: string, isPicked: boolean, lead: string, text: string, rest: string) => {
-    const color = isPicked ? 'claude' : noted.has(id) ? 'suggestion' : undefined
+    const color = isPicked ? ctx.theme.accent : noted.has(id) ? ctx.theme.info : undefined
     return LinkRow(ctx, {
       key: `edge:${id}`,
       label: text,
       scope: `edge:${d.id}:${id}`,
       onPress: () => act.pickElement(isPicked ? null : id),
-      lead: <Text color={color ?? 'claude'}>{lead}</Text>,
+      lead: <Text color={color ?? ctx.theme.accent}>{lead}</Text>,
       link: text,
       linkColor: color,
       linkBold: isPicked,
@@ -54,9 +53,9 @@ export function DiagramView(ctx: Ctx) {
       </Box>
       <Box flexDirection="column" marginTop={1}>
         <Text wrap="wrap">
-          <Text color="claude">◆ </Text>
+          <Text color={ctx.theme.accent}>◆ </Text>
           <Text bold>{d.title}</Text>
-          {round.changedIds.includes(d.id) && <Text color="suggestion" italic> · changed in round {round.n}</Text>}
+          {round.changedIds.includes(d.id) && <Text color={ctx.theme.info} italic> · changed in round {round.n}</Text>}
         </Text>
         {d.caption && <Text dimColor>{d.caption}</Text>}
       </Box>
@@ -88,15 +87,15 @@ export function DiagramView(ctx: Ctx) {
                   <Box
                     key={`box:${id}`}
                     borderStyle="round"
-                    borderColor={isPicked ? 'claude' : noted.has(id) ? 'suggestion' : 'inactive'}
+                    borderColor={isPicked ? ctx.theme.accent : noted.has(id) ? ctx.theme.info : ctx.theme.muted}
                     paddingX={1}
                     flexDirection="column"
                   >
                     <Button key={`node:${id}`} plain onPress={() => act.pickElement(isPicked ? null : id)}>
-                      <Text bold color={isPicked ? 'claude' : undefined}>
+                      <Text bold color={isPicked ? ctx.theme.accent : undefined}>
                         {node.label}
                       </Text>
-                      {noted.has(id) ? <Text color="suggestion"> {ICON.note}</Text> : ''}
+                      {noted.has(id) ? <Text color={ctx.theme.info}> {ICON.note}</Text> : ''}
                     </Button>
                     {node.group && <Text dimColor>{node.group}</Text>}
                   </Box>
@@ -139,7 +138,7 @@ function Drawn(ctx: Ctx, laid: Layout, picked: string | null, noted: Set<string>
   const pad = Math.max(0, Math.floor((ctx.columns - laid.width) / 2))
   const pick = (id: string) => ctx.act.pickElement(picked === id ? null : id)
   const edgeColor = (c: Cell) =>
-    c.edges?.includes(picked ?? '') ? 'claude' : c.edges?.some(e => noted.has(e)) ? 'suggestion' : undefined
+    c.edges?.includes(picked ?? '') ? ctx.theme.accent : c.edges?.some(e => noted.has(e)) ? ctx.theme.info : undefined
   const keyOf = (c: Cell) => `${c.kind}|${c.node ?? ''}|${c.line ?? ''}|${c.edges?.[0] ?? ''}`
   return (
     <Box flexDirection="column" paddingLeft={pad}>
@@ -159,13 +158,13 @@ function Drawn(ctx: Ctx, laid: Layout, picked: string | null, noted: Set<string>
               const isPicked = node !== '' && picked === node
               if (c.kind === 'space') return <Text>{text}</Text>
               if (c.kind === 'border' || c.kind === 'sub') {
-                const color = isPicked ? 'claude' : noted.has(node) ? 'suggestion' : c.kind === 'border' ? 'inactive' : undefined
+                const color = isPicked ? ctx.theme.accent : noted.has(node) ? ctx.theme.info : c.kind === 'border' ? ctx.theme.muted : undefined
                 return <Text color={color} dimColor={c.kind === 'sub' && !isPicked}>{text}</Text>
               }
               if (c.kind === 'label') {
                 return (
                   <Button key={c.line ? `node:${node}:${c.line}` : `node:${node}`} plain onPress={() => pick(node)}>
-                    <Text bold color={isPicked ? 'claude' : undefined}>{text}</Text>
+                    <Text bold color={isPicked ? ctx.theme.accent : undefined}>{text}</Text>
                   </Button>
                 )
               }
@@ -174,7 +173,7 @@ function Drawn(ctx: Ctx, laid: Layout, picked: string | null, noted: Set<string>
               if (c.kind === 'edge') return <Text color={color} dimColor={!color}>{text}</Text>
               return (
                 <Button key={`${c.kind}:${edge}`} plain onPress={() => pick(edge)}>
-                  <Text color={color ?? (c.kind === 'marker' ? 'suggestion' : undefined)} bold={c.kind !== 'elabel'} dimColor={c.kind === 'elabel' && !color} italic={c.kind === 'elabel'}>
+                  <Text color={color ?? (c.kind === 'marker' ? ctx.theme.info : undefined)} bold={c.kind !== 'elabel'} dimColor={c.kind === 'elabel' && !color} italic={c.kind === 'elabel'}>
                     {text}
                   </Text>
                 </Button>

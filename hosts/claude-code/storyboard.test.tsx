@@ -1,8 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { field, forgetFields, startDrawing } from './fields'
-import { layoutDiagram } from './layout'
-import { layers, parseLine } from './plan'
+import { parseLine } from '../../core/plan'
+import { field, forgetFields, startDrawing } from '../../ui/fields'
+import { layers, layoutDiagram } from '../../ui/layout'
 
 /** Picks draft lines `from`–`to` in a file's lines region: down on the first, drag, up on the last. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

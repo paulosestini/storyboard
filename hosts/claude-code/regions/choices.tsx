@@ -8,21 +8,12 @@
  * - After a click the region has the keys: ↑/↓ pick a fix option, j/k go to the
  *   next/previous finding. (No letter decides: f and l are the pane's full window and list.)
  *
- * The choice is drawn at once and posted to the hooks module:
+ * The choice is drawn at once and posted to register.tsx:
  * `{ id, decision, choice }`, or `{ move: 1 | -1 }`.
  */
 import type { ClientKeyEvent, ClientModule, ClientPointerEvent } from 'claude-code'
 
-export type ChoiceOption = { label: string; implication: string; isRecommended: boolean }
-
-export type ChoicesProps = {
-  id: string
-  /** 'fix' | 'dismiss' | 'later' | 'discuss', or null when undecided. */
-  decision: string | null
-  choice: string | null
-  options: ChoiceOption[]
-  isReadOnly: boolean
-}
+import type { DecisionPickerProps } from '../../../ui/elements'
 
 type State = { decision: string | null; choice: string | null; seen: string }
 
@@ -52,7 +43,7 @@ function wrap(text: string, width: number): string[] {
   return out
 }
 
-const Choices: ClientModule<ChoicesProps, State> = (props, surface) => {
+const Choices: ClientModule<DecisionPickerProps, State> = (props, surface) => {
   const { Box, Text } = surface.elements
   // `seen` is what the hooks last said; ours stands until that changes, so a click never
   // flickers back. A change is kept in the state, as in lines.tsx.

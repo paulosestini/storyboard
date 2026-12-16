@@ -1,5 +1,5 @@
-import { chaptersOf, labelOf } from '../plan'
-import type { Ctx } from './common'
+import { chaptersOf, labelOf } from '../../core/plan'
+import type { Ctx } from '../context'
 import { ActionBar, Hints, Section } from './kit'
 import { ChangeMap } from './map'
 
@@ -21,14 +21,14 @@ export function Story(ctx: Ctx) {
       <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
         {chapters.map((c, i) => (
           <Button key={`ch:${i}`} plain onPress={() => act.setChapter(i)}>
-            <Text color={i === index ? 'claude' : undefined} dimColor={i > index} bold={i === index}>
+            <Text color={i === index ? ctx.theme.accent : undefined} dimColor={i > index} bold={i === index}>
               {i === index ? '●' : i < index ? '◉' : '○'}
             </Text>
           </Button>
         ))}
       </Box>
       <Box marginTop={1}>
-        <Text bold color="claude">
+        <Text bold color={ctx.theme.accent}>
           {chapter.title}
         </Text>
       </Box>

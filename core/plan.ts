@@ -1,17 +1,17 @@
+/** The plan's logic: reading what the agent sends, merging rounds, placing draft lines in files. */
 import type {
-  Answer,
   Change,
-  Confidence,
-  ExcerptLine,
-  Filtered,
-  Finding,
   Chapter,
   Clarify,
+  Confidence,
   Decision,
   Diagram,
   DraftNode,
   Edge,
+  ExcerptLine,
   FileLine,
+  Filtered,
+  Finding,
   Note,
   NoteResponse,
   NoteStatus,
@@ -20,14 +20,10 @@ import type {
   QuickFix,
   Review,
   Round,
-  Screen,
   Severity,
   Triage,
   TriageDecision,
-  View,
-} from '../types'
-import { FINDINGS_TOOL, KIND_RULES, PRESENT_TOOL, VERIFY_TOOL } from './protocol'
-import { findingWhere, nodeLabel } from './util'
+} from './types'
 
 // ---------- defaults ----------
 
@@ -46,29 +42,6 @@ export const EMPTY_PLAN: Plan = {
   kind: 'plan',
   review: null,
   verdicts: [],
-}
-
-export const EMPTY_VIEW: View = {
-  screen: 'story',
-  chapter: 0,
-  target: null,
-  selFrom: null,
-  selTo: null,
-  element: null,
-  noteKind: 'comment',
-  noteText: '',
-  generalText: '',
-  showDiff: false,
-  confirmApprove: false,
-  composeWhole: false,
-  composeGeneral: false,
-  finding: null,
-  pinned: null,
-  commentFor: null,
-  commentText: '',
-  severityFilter: 'all',
-  undecidedOnly: false,
-  showFiltered: false,
 }
 
 // ---------- reading the model's input loosely ----------
@@ -227,7 +200,7 @@ function mergeStory(prev: Chapter[], next: Chapter[], removed: Set<string>): Cha
   return [...kept.map(c => incoming.get(c.id) ?? c), ...next.filter(x => !kept.some(c => c.id === x.id))]
 }
 
-const claudes = (node: DraftNode | undefined) => {
+const sentBy = (node: DraftNode | undefined) => {
   if (!node) return ''
   const { fileLines: _lines, isFileRead: _read, ...rest } = node
   return JSON.stringify(rest)
@@ -237,8 +210,8 @@ function changedBetween(prev: Round, nodes: DraftNode[], diagrams: Diagram[]): s
   const oldNodes = byId(prev.nodes)
   const oldDiagrams = byId(prev.diagrams)
   return [
-    // What the mod worked out (file line numbers) is not part of what Claude changed.
-    ...nodes.filter(x => claudes(oldNodes.get(x.id)) !== claudes(x)).map(x => x.id),
+    // What the core worked out (file line numbers) is not part of what the agent changed.
+    ...nodes.filter(x => sentBy(oldNodes.get(x.id)) !== sentBy(x)).map(x => x.id),
     ...diagrams.filter(x => JSON.stringify(oldDiagrams.get(x.id)) !== JSON.stringify(x)).map(x => x.id),
   ]
 }
@@ -338,57 +311,9 @@ export function uncoveredFindings(plan: Plan, round: Round, triage: { [id: strin
   return (plan.review?.findings ?? []).filter(f => triage[f.id]?.decision === 'fix' && !covered.has(f.id))
 }
 
-/** Where a board opens: its drafts, else its findings, else its questions. */
-export function homeScreen(plan: Plan): Exclude<Screen, 'list'> {
-  if (plan.rounds.length > 0) return 'story'
-  if (plan.review) return 'findings'
-  return 'clarify'
-}
-
-const quoteOf = (f: Finding, q: { from: number; to: number }) =>
-  f.excerpt.filter(l => l.n >= q.from && l.n <= q.to).map(l => `    > ${l.n}: ${l.text}`)
-
-export function decisionsMessage(plan: Plan, triage: { [id: string]: Triage }): string {
-  const r = plan.review
-  if (!r) return ''
-  const lines = [`## Storyboard review: decisions on "${r.title}" (round ${r.n})`, '']
-  const by = (d: TriageDecision | null) => r.findings.filter(f => (triage[f.id]?.decision ?? null) === d)
-  const section = (title: string, list: Finding[], extra: (f: Finding, t: Triage | undefined) => string) => {
-    if (list.length === 0) return
-    lines.push(`### ${title}`)
-    for (const f of list) {
-      const t = triage[f.id]
-      const where = findingWhere(f, '-')
-      lines.push(`- **${f.id}** ${f.title} (${where})${f.isPromoted ? ' _(promoted from filtered by the user)_' : ''}${extra(f, t)}`)
-      if (t?.quote) lines.push(`  about lines ${t.quote.from}-${t.quote.to}:`, ...quoteOf(f, t.quote))
-      if (t?.text.trim()) lines.push(`  the user says: ${t.text.trim()}`)
-    }
-    lines.push('')
-  }
-  section('Fix', by('fix'), (f, t) => {
-    const choice = t?.choice ?? recommendedOption(f)
-    if (choice) return `: fix with **${choice}**${t?.choice ? '' : ' (your recommendation)'}`
-    return f.recommendation ? `: fix as you recommended (${f.recommendation})` : ': fix (no option chosen: pick the best fix)'
-  })
-  section('Discuss first', by('discuss'), () => ': the user wants to talk about it before deciding')
-  section('Not a bug', by('dismiss'), () => ': dismissed')
-  section('Later', [...by('later'), ...by(null)], (_f, t) => (t?.decision ? ': not now' : ': left undecided, treat as later'))
-  const fix = by('fix').length
-  if (by('discuss').length > 0) {
-    lines.push(
-      `Answer the findings to discuss: call \`${FINDINGS_TOOL}\` again with your answers in \`replies\` and, in \`findings\`, only those you changed (usually \`[]\`). Do not draft fixes yet.`,
-    )
-  } else if (fix > 0) {
-    lines.push(
-      `Draft the fixes now: call \`${PRESENT_TOOL}\` (mode "full") with a node per file to change, each listing the finding ids it \`fixes\`, and \`quickFixes\` for one-line fixes. Cover every finding marked Fix, and nothing else. Do not change code yet.`,
-    )
-  }
-  return lines.join('\n')
-}
-
 // ---------- the story ----------
 
-/** The chapters shown: a synthetic opener (what changed, or what was agreed), then Claude's. */
+/** The chapters shown: a synthetic opener (what changed, or what was agreed), then the agent's. */
 export function chaptersOf(plan: Plan, round: Round): Chapter[] {
   const opener: Chapter[] = []
   if (round.n > 1) {
@@ -630,213 +555,12 @@ export function reanchor(note: Note, node: DraftNode): number | null {
   return found === -1 ? null : found + 1
 }
 
-// ---------- diagrams ----------
-
-/**
- * Longest-path layering: each node one layer below the deepest node pointing at it.
- * Loops are broken first: a depth-first search from the sources (then in the given
- * order) treats an edge back to a node still on its path as pointing the other way,
- * so a cycle lays out top to bottom and its closing arrow is drawn pointing up.
- */
-export function layers(d: Diagram): string[][] {
-  const ids = d.nodes.map(n => n.id)
-  const known = new Set(ids)
-  const edges = d.edges.filter(e => known.has(e.from) && known.has(e.to) && e.from !== e.to)
-  const out = new Map<string, string[]>(ids.map(id => [id, []]))
-  const indegree = new Map<string, number>(ids.map(id => [id, 0]))
-  for (const e of edges) {
-    out.get(e.from)!.push(e.to)
-    indegree.set(e.to, indegree.get(e.to)! + 1)
-  }
-  const state = new Map<string, 'open' | 'done'>()
-  const forward: [string, string][] = []
-  const visit = (id: string) => {
-    state.set(id, 'open')
-    for (const to of out.get(id)!) {
-      const s = state.get(to)
-      if (s === 'open') forward.push([to, id])
-      else {
-        forward.push([id, to])
-        if (s === undefined) visit(to)
-      }
-    }
-    state.set(id, 'done')
-  }
-  for (const id of [...ids.filter(id => indegree.get(id) === 0), ...ids]) if (!state.has(id)) visit(id)
-  // Longest path over the now acyclic edges, in topological order.
-  const preds = new Map<string, string[]>(ids.map(id => [id, []]))
-  for (const [a, b] of forward) preds.get(b)!.push(a)
-  const depth = new Map<string, number>()
-  const depthOf = (id: string): number => {
-    const known = depth.get(id)
-    if (known !== undefined) return known
-    depth.set(id, 0)
-    const k = Math.max(0, ...preds.get(id)!.map(p => depthOf(p) + 1))
-    depth.set(id, k)
-    return k
-  }
-  const rows: string[][] = []
-  for (const id of ids) (rows[depthOf(id)] ??= []).push(id)
-  return rows.filter(l => l && l.length > 0)
-}
-
-// ---------- what goes back to Claude ----------
-
-export function answersMessage(plan: Plan, answers: { [id: string]: Answer }): string {
-  const c = plan.clarify
-  if (!c) return ''
-  const lines = [`## Storyboard: answers to clarification round ${c.n} ("${c.title}")`, '']
-  for (const p of c.points) {
-    const a = answers[p.id]
-    const parts: string[] = []
-    if (a?.choice) parts.push(`chose **${a.choice}**`)
-    if (a?.text.trim()) parts.push(`says: ${a.text.trim()}`)
-    lines.push(`- **${p.id} ${p.topic}**: ${parts.length > 0 ? parts.join('; ') : '_no answer: go with your recommendation, or ask again if it matters_'}`)
-  }
-  const next =
-    plan.kind === 'review' && !plan.review
-      ? `Review what the answers settle (follow the review protocol), then call \`${FINDINGS_TOOL}\` with the findings.`
-      : `If anything important is still open, call \`mcp__storyboard__clarify\` again with the settled points in \`agreed\`. Otherwise call \`mcp__storyboard__present\` (mode "full") with the drafts.`
-  lines.push('', next)
-  return lines.join('\n')
-}
-
-export function feedbackMessage(plan: Plan, round: Round, notes: Note[], visited: string[]): string {
-  const lines = [`## Storyboard feedback on round ${round.n} ("${round.title}")`, '', ...notesMarkdown(round, notes)]
-  if (notes.length === 0) lines.push('_No notes this round._', '')
-  const unseen = round.nodes.filter(n => !visited.includes(n.id)).map(n => n.path)
-  if (unseen.length > 0) lines.push(`The user has not opened: ${unseen.join(', ')}.`, '')
-  const kinds = [...new Set(notes.map(n => n.kind))]
-  if (kinds.length > 0) {
-    lines.push('What each kind of note expects:', ...kinds.map(k => `- ${k}: ${KIND_RULES[k]}`), '')
-  }
-  lines.push(
-    'Reply with `mcp__storyboard__present` (mode "patch", with a `noteResponses` entry per note id and a `changes` summary), or call `mcp__storyboard__clarify` first if something needs discussing. Do not implement yet.',
-  )
-  return lines.join('\n')
-}
-
-/** The notes, grouped per file, per diagram, then on the whole plan: each section ends with a blank line. */
-export function notesMarkdown(round: Round, notes: Note[]): string[] {
-  const lines: string[] = []
-  const fileNotes = new Map<string, Note[]>()
-  const diagramNotes = new Map<string, Note[]>()
-  const general: Note[] = []
-  for (const note of notes) {
-    const t = note.target
-    if (t.kind === 'lines' || t.kind === 'node') fileNotes.set(t.node, [...(fileNotes.get(t.node) ?? []), note])
-    else if (t.kind === 'diagram') diagramNotes.set(t.diagram, [...(diagramNotes.get(t.diagram) ?? []), note])
-    else general.push(note)
-  }
-  for (const [nodeId, list] of fileNotes) {
-    const node = round.nodes.find(n => n.id === nodeId)
-    lines.push(`### ${node?.path ?? nodeId} (node \`${nodeId}\`)`)
-    for (const note of list) {
-      const t = note.target
-      if (t.kind === 'lines') {
-        const span = node ? fileSpan(node, t.from, t.to) : null
-        const where = `${t.from === t.to ? `L${t.from}` : `L${t.from}-${t.to}`}${span ? ` (${span} of the file)` : ''}`
-        lines.push(`- [${note.id}] ${note.kind} on ${where}:`, ...t.quote.split('\n').map(q => `    > ${q}`), `  ${note.text || '(no text)'}`)
-      } else {
-        lines.push(`- [${note.id}] ${note.kind} on the whole file: ${note.text || '(no text)'}`)
-      }
-    }
-    lines.push('')
-  }
-  for (const [diagramId, list] of diagramNotes) {
-    const d = round.diagrams.find(x => x.id === diagramId)
-    lines.push(`### Diagram "${d?.title ?? diagramId}" (\`${diagramId}\`)`)
-    for (const note of list) {
-      const t = note.target
-      if (t.kind === 'diagram') lines.push(`- [${note.id}] ${note.kind} on ${t.label}: ${note.text || '(no text)'}`)
-    }
-    lines.push('')
-  }
-  if (general.length > 0) {
-    lines.push('### The plan as a whole')
-    for (const note of general) lines.push(`- [${note.id}] ${note.kind}: ${note.text}`)
-    lines.push('')
-  }
-  return lines
-}
-
-/**
- * Notes that go with an approval: no new round, Claude applies them while implementing.
- * Also appended to approved-plan.md, so the file alone is the whole plan.
- */
-export function approvalNotes(round: Round, notes: Note[]): string {
-  if (notes.length === 0) return ''
-  return [
-    '',
-    '## Last notes from the user',
-    '',
-    'Approved with these notes: apply them as you implement, with no new round. Make each change asked for (or say why not), answer each question in your reply, take comments into account, and write out in full what elaborate notes point at.',
-    '',
-    ...notesMarkdown(round, notes),
-  ]
-    .join('\n')
-    .trimEnd()
-}
-
-/** The plan as one file: what Claude implements once approved, or (`isApproved` false) picks up on resume. */
-export function approvedPlanMarkdown(plan: Plan, round: Round, triage?: { [id: string]: Triage }, isApproved = true): string {
-  const head = isApproved
-    ? [`# Approved plan: ${round.title}`, '', `Approved after ${round.n} round(s).`]
-    : [`# Plan under review: ${round.title}`, '', `Round ${round.n}, not approved yet: notes the user sent are in feedback-N.md.`]
-  const lines = [...head, '', '## Summary', '', round.summary, '']
-  if (plan.decisions.length > 0) {
-    lines.push('## Decisions', '', ...plan.decisions.map(d => `- **${d.id}** ${d.decision}`), '')
-  }
-  if (plan.review) {
-    const r = plan.review
-    lines.push('## Findings to fix', '', `Review of ${r.scope || 'the code'}.`, '')
-    for (const f of r.findings) {
-      const t = triage?.[f.id]
-      if (t?.decision !== 'fix') continue
-      const choice = t.choice ?? recommendedOption(f)
-      lines.push(`- **${f.id}** [${f.severity}] ${f.title} (${findingWhere(f, '-')})${choice ? `: ${choice}` : ''}${t.text.trim() ? `. The user: ${t.text.trim()}` : ''}`)
-    }
-    lines.push('')
-    if ((round.quickFixes ?? []).length > 0) {
-      lines.push('## Quick fixes', '', ...round.quickFixes.map(q => `- **${q.finding}** ${q.path}: ${q.description}`), '')
-    }
-  }
-  lines.push('## Story', '')
-  for (const c of round.story) lines.push(`### ${c.title}`, '', c.narrative, '')
-  lines.push('## File changes', '')
-  for (const row of mapRows(round)) {
-    if (row.seeAbove) continue
-    const n = row.node
-    lines.push(`### ${n.path} (${n.change})`, '', n.title, '')
-    if ((n.fixes ?? []).length > 0) lines.push(`Fixes: ${n.fixes.join(', ')}`, '')
-    if (n.summary) lines.push(n.summary, '')
-    const because = round.edges.filter(e => e.to === n.id).map(e => `${labelOf(round, e.from)}${e.label ? `: ${e.label}` : ''}`)
-    if (because.length > 0) lines.push(`Changes because of: ${because.join('; ')}`, '')
-    if (n.keyDecisions.length > 0) lines.push('Key decisions:', ...n.keyDecisions.map(k => `- ${k}`), '')
-    if (n.risks.length > 0) lines.push('Risks:', ...n.risks.map(k => `- ${k}`), '')
-    lines.push('```' + (n.language ?? ''), n.draft, '```', '')
-  }
-  for (const d of round.diagrams) {
-    lines.push(`## Diagram: ${d.title}`, '')
-    if (d.caption) lines.push(d.caption, '')
-    lines.push(...d.edges.map(e => `- ${nodeLabel(d, e.from)} → ${nodeLabel(d, e.to)}${e.label ? ` (${e.label})` : ''}`), '')
-  }
-  return lines.join('\n')
-}
-
 export function nextNoteId(notes: Note[]): string {
   const max = notes.reduce((m, n) => Math.max(m, Number(n.id.slice(1)) || 0), 0)
   return `n${max + 1}`
 }
 
-/** What Claude is told once a review's fixes are approved. */
-export function verifyInstruction(plan: Plan, triage: { [id: string]: Triage }): string {
-  const ids = (plan.review?.findings ?? []).filter(f => triage[f.id]?.decision === 'fix').map(f => f.id)
-  if (ids.length === 0) return ''
-  return ` When the code is written, check each fixed finding (${ids.join(', ')}) against it and call \`${VERIFY_TOOL}\` with a result per finding (load it with ToolSearch \`select:${VERIFY_TOOL}\` if needed).`
-}
-
-/** `3 of 4 planned files written`: how much of the approved round Claude has edited. */
+/** `3 of 4 planned files written`: how much of the approved round is written. */
 export function builtSummary(round: Round, built: string[]): string {
   return `${round.nodes.filter(n => built.includes(n.id)).length} of ${round.nodes.length} planned files written`
 }

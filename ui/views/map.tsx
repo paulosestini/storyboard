@@ -1,5 +1,5 @@
-import { mapRows } from '../plan'
-import { notesOnNode, type Ctx } from './common'
+import { mapRows } from '../../core/plan'
+import { notesOnNode, type Ctx } from '../context'
 import { Badge, ICON, LinkRow, Section } from './kit'
 
 /** The change map: diagrams, then files as a tree of "this changes because of that". */
@@ -13,9 +13,9 @@ export function ChangeMap(ctx: Ctx, focus: string[]) {
 
   const marks = (id: string, notes: number) => (
     <Text>
-      {notes > 0 && <Text color="suggestion"> {ICON.note}{notes}</Text>}
-      {changed.has(id) && <Text color="suggestion" italic> changed</Text>}
-      {ctx.built.includes(id) && <Text color="success"> built</Text>}
+      {notes > 0 && <Text color={ctx.theme.info}> {ICON.note}{notes}</Text>}
+      {changed.has(id) && <Text color={ctx.theme.info} italic> changed</Text>}
+      {ctx.built.includes(id) && <Text color={ctx.theme.success}> built</Text>}
       {ctx.visited.includes(id) && <Text dimColor> {ICON.viewed}</Text>}
     </Text>
   )
@@ -33,7 +33,7 @@ export function ChangeMap(ctx: Ctx, focus: string[]) {
           label: d.title,
           scope: `diagram:${d.id}`,
           onPress: () => ctx.act.openDiagram(d.id),
-          lead: <Text color="claude">{isFocused(d.id) ? `${ICON.focus} ` : '  '}◆ </Text>,
+          lead: <Text color={ctx.theme.accent}>{isFocused(d.id) ? `${ICON.focus} ` : '  '}◆ </Text>,
           link: d.title,
           linkBold: isFocused(d.id),
           rest: (
@@ -56,7 +56,7 @@ export function ChangeMap(ctx: Ctx, focus: string[]) {
           onPress: () => ctx.act.openNode(n.id),
           lead: (
             <Text>
-              <Text color="claude">{isOn ? `${ICON.focus} ` : '  '}</Text>
+              <Text color={ctx.theme.accent}>{isOn ? `${ICON.focus} ` : '  '}</Text>
               <Text dimColor>{row.prefix}</Text>
               {row.seeAbove ? <Text dimColor>↳ </Text> : <Text>{Badge(ctx, n.change)} </Text>}
             </Text>
@@ -68,7 +68,7 @@ export function ChangeMap(ctx: Ctx, focus: string[]) {
             <Text dimColor> (see above)</Text>
           ) : (
             <Text>
-              {(n.fixes ?? []).length > 0 ? <Text color="success"> fixes {n.fixes.join(' ')}</Text> : ''}
+              {(n.fixes ?? []).length > 0 ? <Text color={ctx.theme.success}> fixes {n.fixes.join(' ')}</Text> : ''}
               {marks(n.id, notesOnNode(ctx, n.id).length)}
               <Text dimColor> · {row.edgeLabel ?? n.title}</Text>
             </Text>
@@ -79,7 +79,7 @@ export function ChangeMap(ctx: Ctx, focus: string[]) {
       {(round.quickFixes ?? []).length > 0 && Section(ctx, 'Quick fixes', `${round.quickFixes.length} · no draft`)}
       {(round.quickFixes ?? []).map(q => (
         <Text wrap="wrap">
-          <Text color="success">  {q.finding}</Text> <Text bold>{q.path}</Text>
+          <Text color={ctx.theme.success}>  {q.finding}</Text> <Text bold>{q.path}</Text>
           <Text dimColor> · {q.description}</Text>
         </Text>
       ))}

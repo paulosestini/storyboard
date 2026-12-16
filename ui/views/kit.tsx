@@ -3,12 +3,12 @@
  * a header with the phase stepper, titled sections, badges, a note composer,
  * the feedback bar and a row of key hints.
  */
-import type { ButtonProps, ElementChildren, RenderChildren } from 'claude-code'
-import type { Change, NoteKind, NoteTarget } from '../../types'
+import type { Change, NoteKind, NoteTarget } from '../../core/types'
+import type { Tone } from '../elements'
 import { field } from '../fields'
-import { builtSummary } from '../plan'
-import { isApprovedPhase, plural } from '../util'
-import { KIND_GLYPH, KIND_HINT, KINDS, PHASE_LABEL, pendingNotes, type Ctx, type UI } from './common'
+import { builtSummary } from '../../core/plan'
+import { isApprovedPhase, plural } from '../../core/util'
+import { KIND_GLYPH, kindHint, KINDS, PHASE_LABEL, pendingNotes, type Ctx } from '../context'
 
 export const ICON = {
   // One cell wide in every font (⚠ and ★ have emoji forms some terminals draw two wide).
@@ -22,10 +22,10 @@ export const ICON = {
   effect: '→',
 } as const
 
-const BADGE: Record<Change, { label: string; color: string }> = {
-  add: { label: 'NEW', color: 'success' },
-  modify: { label: 'MOD', color: 'suggestion' },
-  delete: { label: 'DEL', color: 'error' },
+const BADGE: Record<Change, { label: string; tone: Tone }> = {
+  add: { label: 'NEW', tone: 'success' },
+  modify: { label: 'MOD', tone: 'info' },
+  delete: { label: 'DEL', tone: 'error' },
 }
 
 export const KIND_LABEL: Record<NoteKind, string> = {
@@ -50,37 +50,6 @@ export function Bullet(ctx: Ctx, key: string, glyph: string, color: string | und
   )
 }
 
-type El = { type: string; props?: Record<string, unknown>; hover?: Record<string, unknown>; children?: unknown[] }
-
-const flat = (c: unknown): unknown[] =>
-  Array.isArray(c) ? c.flatMap(flat) : c === null || c === undefined || c === false || c === true ? [] : [c]
-const textOf = (c: unknown): string =>
-  flat(c)
-    .map(x => (typeof x === 'string' || typeof x === 'number' ? String(x) : textOf((x as El).children ?? [])))
-    .join('')
-
-/**
- * `ui.ListButton`: a row of a vertical list (a link to a file, an option to pick).
- * On the terminal it is drawn as a card, so the row under the pointer gets a bar at its
- * left and its text underlines, instead of the terminal inverting every colour in it.
- * Bracketed buttons and chips stay the engine's own `Button`.
- */
-export function withListButton(ui: UI): UI {
-  const { Box, Text, Button: Native } = ui
-  const ListButton = (p: ButtonProps & ElementChildren) => {
-    const kids = flat(p.children) as (string | El)[]
-    const { children: _children, dimColor, hover, ...rest } = p
-    const scope = `b:${p.key ?? p.label ?? textOf(kids)}`.slice(0, 64)
-    const lit = { underline: true, dimColor: false, ...hover, scope }
-    const content: El =
-      kids.length === 1 && typeof kids[0] === 'object'
-        ? { ...kids[0], props: { ...(dimColor ? { dimColor: true } : {}), ...kids[0].props }, hover: { ...lit, ...kids[0].hover, scope } }
-        : Text({ dimColor, hover: lit, children: kids.length > 0 ? kids : (p.label ?? '') })
-    return Native({ ...rest, label: p.label ?? (textOf(kids) || ' '), plain: true, children: Box({ flexDirection: 'column', children: [content] }) })
-  }
-  return { ...ui, ListButton }
-}
-
 /**
  * A pressable list row. A card (its child is a Box), so the terminal marks the row under
  * the pointer with a bar at its left instead of inverting every colour in it; the `link`
@@ -88,7 +57,7 @@ export function withListButton(ui: UI): UI {
  */
 export function LinkRow(
   ctx: Ctx,
-  o: { key: string; label: string; scope: string; onPress: () => void; lead?: RenderChildren; link: string; linkColor?: string; linkBold?: boolean; linkDim?: boolean; rest?: RenderChildren },
+  o: { key: string; label: string; scope: string; onPress: () => void; lead?: unknown; link: string; linkColor?: string; linkBold?: boolean; linkDim?: boolean; rest?: unknown },
 ) {
   const { Box, Text, Button } = ctx.ui
   return (
@@ -110,7 +79,7 @@ export function LinkRow(
 export function Badge(ctx: Ctx, change: Change) {
   const { Text } = ctx.ui
   return (
-    <Text color={BADGE[change].color} bold>
+    <Text color={ctx.theme[BADGE[change].tone]} bold>
       {BADGE[change].label}
     </Text>
   )
@@ -175,7 +144,7 @@ export function FullToggle(ctx: Ctx) {
   const { Button, Text } = ctx.ui
   return (
     <Button key="full" hotkey="f" plain onPress={() => ctx.act.setFull(!ctx.isFull)}>
-      <Text color="suggestion">{ctx.isFull ? '⤡ Dock' : '⤢ Full window'}</Text>
+      <Text color={ctx.theme.info}>{ctx.isFull ? '⤡ Dock' : '⤢ Full window'}</Text>
     </Button>
   )
 }
@@ -192,7 +161,7 @@ export function Header(ctx: Ctx) {
   const isApproved = isApprovedPhase(plan.phase)
 
   const step = (label: string, state: 'done' | 'current' | 'todo', isHere: boolean) => (
-    <Text color={isHere ? 'claude' : state === 'done' ? 'success' : undefined} bold={isHere} dimColor={state === 'todo' && !isHere}>
+    <Text color={isHere ? ctx.theme.accent : state === 'done' ? ctx.theme.success : undefined} bold={isHere} dimColor={state === 'todo' && !isHere}>
       {state === 'done' ? '✓' : state === 'current' ? '●' : '○'} {label}
     </Text>
   )
@@ -204,9 +173,9 @@ export function Header(ctx: Ctx) {
   return (
     <Box flexDirection="column">
       <Box flexDirection="row" justifyContent="space-between">
-        <Text bold color="claude" wrap="truncate-end">
+        <Text bold color={ctx.theme.accent} wrap="truncate-end">
           {plan.seq > 0 ? <Text dimColor>#{plan.seq} </Text> : ''}
-          {isReview ? <Text color="suggestion">Review · </Text> : ''}
+          {isReview ? <Text color={ctx.theme.info}>Review · </Text> : ''}
           {plan.title || (isReview ? 'Code review' : 'Storyboard')}
         </Text>
         <Box flexDirection="row" columnGap={2}>
@@ -214,7 +183,7 @@ export function Header(ctx: Ctx) {
           {FullToggle(ctx)}
           {(ctx.boards.length > 1 || ctx.isReadOnly) && (
             <Button key="boards" hotkey="l" plain onPress={() => act.go('list')}>
-              <Text color="suggestion">☰ Storyboards ({ctx.boards.length})</Text>
+              <Text color={ctx.theme.info}>☰ Storyboards ({ctx.boards.length})</Text>
             </Button>
           )}
         </Box>
@@ -239,20 +208,20 @@ export function Header(ctx: Ctx) {
         {step('Implement', plan.phase === 'implemented' ? 'done' : isApproved ? 'current' : 'todo', false)}
       </Box>
       {ctx.isReadOnly && (
-        <Box borderStyle="round" borderColor="suggestion" paddingX={1} marginTop={1} flexDirection="row" justifyContent="space-between" columnGap={1}>
-          <Text color="suggestion" wrap="wrap">
+        <Box borderStyle="round" borderColor={ctx.theme.info} paddingX={1} marginTop={1} flexDirection="row" justifyContent="space-between" columnGap={1}>
+          <Text color={ctx.theme.info} wrap="wrap">
             Earlier {isReview ? 'review' : 'storyboard'} · {PHASE_LABEL[plan.phase]} · read only
           </Text>
           <Button key="board-back" plain onPress={() => act.closeBoard()}>
-            <Text color="claude">← Back{ctx.currentSeq > 0 ? ` to #${ctx.currentSeq}` : ''}</Text>
+            <Text color={ctx.theme.accent}>← Back{ctx.currentSeq > 0 ? ` to #${ctx.currentSeq}` : ''}</Text>
           </Button>
         </Box>
       )}
-      {/* Before Claude's first answer the waiting screen says it; after, this banner does. */}
+      {/* Before the agent's first answer the waiting screen says it; after, this banner does. */}
       {plan.isWaiting && !ctx.isReadOnly && plan.phase !== 'idle' && (
-        <Box borderStyle="round" borderColor="inactive" paddingX={1} marginTop={1}>
+        <Box borderStyle="round" borderColor={ctx.theme.muted} paddingX={1} marginTop={1}>
           <Text dimColor italic>
-            Claude is working on it. The pane updates when the next step is ready.
+            {ctx.agent.name} is working on it. The pane updates when the next step is ready.
           </Text>
         </Box>
       )}
@@ -271,7 +240,7 @@ export function KindPicker(ctx: Ctx, kinds: NoteKind[] = KINDS) {
           const isOn = kind === current
           return (
             <Button key={`kind:${kind}`} plain onPress={() => ctx.act.setNoteKind(kind)}>
-              <Text color={isOn ? 'claude' : undefined} bold={isOn} dimColor={!isOn}>
+              <Text color={isOn ? ctx.theme.accent : undefined} bold={isOn} dimColor={!isOn}>
                 {isOn ? '◉' : '○'} {KIND_LABEL[kind]}
               </Text>
             </Button>
@@ -279,7 +248,7 @@ export function KindPicker(ctx: Ctx, kinds: NoteKind[] = KINDS) {
         })}
       </Box>
       <Text dimColor italic wrap="wrap">
-        {KIND_HINT[current]}
+        {kindHint(ctx.agent, current)}
       </Text>
     </Box>
   )
@@ -288,7 +257,7 @@ export function KindPicker(ctx: Ctx, kinds: NoteKind[] = KINDS) {
 /**
  * The note composer, a bordered card: what it is about, the quoted lines, the kind,
  * the text, and explicit Add / Cancel buttons for the mouse. A note on a whole file
- * has no Elaborate kind: the file's "Ask Claude to elaborate" toggle is that.
+ * has no Elaborate kind: the file's "Ask … to elaborate" toggle is that.
  */
 export function Composer(ctx: Ctx, opts: { title: string; target: NoteTarget }) {
   const { Box, Text, Button, Input } = ctx.ui
@@ -297,7 +266,7 @@ export function Composer(ctx: Ctx, opts: { title: string; target: NoteTarget }) 
   const kinds = opts.target.kind === 'node' ? KINDS.filter(k => k !== 'elaborate') : KINDS
   const kind = kinds.includes(view.noteKind) ? view.noteKind : 'comment'
   return (
-    <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} marginTop={1}>
+    <Box flexDirection="column" borderStyle="round" borderColor={ctx.theme.accent} paddingX={1} marginTop={1}>
       <Text bold>{opts.title}</Text>
       {quote && (
         <Text dimColor italic wrap="truncate-end">
@@ -327,7 +296,7 @@ export function NoteRow(ctx: Ctx, note: { id: string; kind: NoteKind; text: stri
   const { Box, Text, Button } = ctx.ui
   return (
     <Box flexDirection="row" paddingLeft={indent} columnGap={1}>
-      <Text color="suggestion" wrap="wrap">
+      <Text color={ctx.theme.info} wrap="wrap">
         {KIND_GLYPH[note.kind]} <Text bold>#{note.id}</Text> {KIND_LABEL[note.kind]}
         {where ? <Text dimColor> · {where}</Text> : ''}
         {note.text ? <Text color={undefined}> — {note.text}</Text> : ''}
@@ -358,7 +327,7 @@ export function ActionBar(ctx: Ctx) {
       return (
         <Box flexDirection="column">
           {Section(ctx, 'Implementation', 'in progress')}
-          <Text color="warning">● Claude is implementing the approved plan · {builtSummary(round, ctx.built)} so far</Text>
+          <Text color={ctx.theme.warning}>● {ctx.agent.name} is implementing the approved plan · {builtSummary(round, ctx.built)} so far</Text>
           {Verdicts(ctx)}
         </Box>
       )
@@ -366,19 +335,19 @@ export function ActionBar(ctx: Ctx) {
     return (
       <Box flexDirection="column">
         {Section(ctx, 'Implementation', 'done')}
-        <Text color="success">
+        <Text color={ctx.theme.success}>
           {ICON.viewed} Implemented · {builtSummary(round, ctx.built)}
         </Text>
         {untouched.length > 0 && !ctx.isReadOnly && (
-          <Text color="warning">
-            {ICON.risk} Not written: {untouched.map(n => n.path).join(', ')}. Check Claude's summary, or ask it to finish.
+          <Text color={ctx.theme.warning}>
+            {ICON.risk} Not written: {untouched.map(n => n.path).join(', ')}. Check {ctx.agent.name}'s summary, or ask it to finish.
           </Text>
         )}
         {Verdicts(ctx)}
         {!ctx.isReadOnly && (
           <Text dimColor wrap="wrap">
-            Approved plan: {ctx.root ? `${ctx.root}/${plan.slug}/approved-plan.md` : 'not saved'}. For a follow-up, run /storyboard &lt;request&gt; (or
-            /storyboard review) again: Claude builds on this one.
+            Approved plan: {ctx.root ? `${ctx.root}/${plan.slug}/approved-plan.md` : 'not saved'}. For a follow-up, run {ctx.agent.command} &lt;request&gt; (or{' '}
+            {ctx.agent.command} review) again: {ctx.agent.name} builds on this one.
           </Text>
         )}
       </Box>
@@ -387,13 +356,13 @@ export function ActionBar(ctx: Ctx) {
   // An earlier board's drafts: the header says it is read only and leads back.
   if (ctx.isReadOnly) return null
 
-  // Claude asked questions again: they come first.
+  // The agent asked questions again: they come first.
   if (plan.phase === 'clarify') {
     return (
       <Box flexDirection="column">
         {Section(ctx, 'Your feedback', `round ${round.n}`)}
-        <Text color="warning" wrap="wrap">
-          Claude has questions before the next round. Answer them first.
+        <Text color={ctx.theme.warning} wrap="wrap">
+          {ctx.agent.name} has questions before the next round. Answer them first.
         </Text>
         <Box>
           <Button key="to-questions" variant="primary" label="Open the questions" onPress={() => act.go('clarify')} />
@@ -422,7 +391,7 @@ export function ActionBar(ctx: Ctx) {
       {pending.filter(n => n.target.kind === 'general').map(n => NoteRow(ctx, n, 'whole plan', 2, !isBusy))}
 
       {view.composeGeneral && !isBusy && (
-        <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} marginTop={1}>
+        <Box flexDirection="column" borderStyle="round" borderColor={ctx.theme.accent} paddingX={1} marginTop={1}>
           <Text bold>Note on the whole plan</Text>
           <Input
             {...field('general', view.generalText)}
@@ -438,14 +407,14 @@ export function ActionBar(ctx: Ctx) {
       )}
 
       {view.confirmApprove && !isBusy ? (
-        <Box flexDirection="column" borderStyle="round" borderColor="success" paddingX={1} marginTop={1}>
+        <Box flexDirection="column" borderStyle="round" borderColor={ctx.theme.success} paddingX={1} marginTop={1}>
           <Text bold>
             Approve round {round.n} and start {isReview ? 'fixing' : 'implementing'}?
           </Text>
           <Text dimColor wrap="wrap">
             {count > 0
-              ? `You have ${plural(count, 'unsent note')}. Send them with the approval and Claude applies them as it ${isReview ? 'fixes' : 'implements'}, with no new round; or drop them.`
-              : 'Claude will write the code following these drafts.'}
+              ? `You have ${plural(count, 'unsent note')}. Send them with the approval and ${ctx.agent.name} applies them as it ${isReview ? 'fixes' : 'implements'}, with no new round; or drop them.`
+              : `${ctx.agent.name} will write the code following these drafts.`}
           </Text>
           <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
             {count > 0 && (
@@ -495,7 +464,7 @@ export function Verdicts(ctx: Ctx) {
         const v = verdict(f.id)
         return (
           <Text wrap="wrap">
-            <Text color={v?.status === 'resolved' ? 'success' : v?.status === 'open' ? 'warning' : undefined} dimColor={!v}>
+            <Text color={v?.status === 'resolved' ? ctx.theme.success : v?.status === 'open' ? ctx.theme.warning : undefined} dimColor={!v}>
               {v?.status === 'resolved' ? '✓' : v?.status === 'open' ? ICON.risk : '○'} {f.id}
             </Text>{' '}
             {f.title}

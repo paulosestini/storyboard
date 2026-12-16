@@ -8,37 +8,14 @@
  * - Shift-click extends the selection to the line clicked.
  * - With the region focused (after a click): ↑/↓ move, Shift+↑/↓ extend.
  *
- * The selection is shown at once and posted to the hooks module when the pointer
+ * The selection is shown at once and posted to register.tsx when the pointer
  * comes up (or a key moves it): `{ sel: { from, to } }`, or `{ sel: null }`.
  */
 import type { ClientModule, ClientPointerEvent, ClientKeyEvent } from 'claude-code'
 
-/** One drawn row: a draft line (`line` ≥ 1) or a hunk header between them (`line` 0). */
-export type LineRow = {
-  line: number
-  kind: 'code' | 'elided' | 'hunk'
-  text: string
-  /** The file line number, as drawn in the gutter. */
-  no: string
-  mark: string
-  /** A theme key, or '' for the default colour (props hold no undefined). */
-  markColor: string
-  /** Added or removed: its sign is marked in the diff colour. '' for context. */
-  tone: 'add' | 'remove' | ''
-  flag: string
-  flagColor: string
-}
+import type { LinePickerProps, LineRange } from '../../../ui/elements'
 
-export type LinesProps = {
-  rows: LineRow[]
-  gutter: number
-  language: string | null
-  path: string
-  sel: { from: number; to: number } | null
-  isReadOnly: boolean
-}
-
-type Sel = { from: number; to: number } | null
+type Sel = LineRange | null
 
 /**
  * Added and removed lines are marked in the gutter only: its number, flag and sign in
@@ -48,7 +25,7 @@ type Sel = { from: number; to: number } | null
 const MARKER = { add: 'diffAdded', remove: 'diffRemoved' } as const
 type State = { sel: Sel; anchor: number; isDragging: boolean; isToggle: boolean; seen: string }
 
-const Lines: ClientModule<LinesProps, State> = (props, surface) => {
+const Lines: ClientModule<LinePickerProps, State> = (props, surface) => {
   const { Box, Text, Code } = surface.elements
   const { rows, gutter } = props
   // `seen` is the hooks' selection as last received. Ours stands until that changes

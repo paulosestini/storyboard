@@ -1,4 +1,5 @@
 {
   "extends": "./.claude-plugin/types/tsconfig.json",
-  "include": [".claude-plugin/types", "hooks", "types"]
+  "include": [".claude-plugin/types", "core", "ui", "hosts", "types"],
+  "exclude": ["ui/jsx-env.d.ts"]
 }

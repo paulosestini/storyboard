@@ -1,5 +1,5 @@
 /** Small helpers shared by the plan logic, the protocol and the views. */
-import type { Diagram, Phase, Plan } from '../types'
+import type { Diagram, Phase, Plan } from './types'
 
 /** Approved, and being implemented or done. */
 export const isApprovedPhase = (phase: Phase) => phase === 'approved' || phase === 'implemented'
@@ -8,7 +8,7 @@ export const isApprovedPhase = (phase: Phase) => phase === 'approved' || phase =
 export const isFinished = (phase: Phase) => isApprovedPhase(phase) || phase === 'closed'
 
 /**
- * The one rule for whether a screen takes input: not an earlier board, not while Claude
+ * The one rule for whether a screen takes input: not an earlier board, not while the agent
  * works, and only in the phase the screen is for (questions, findings, drafts).
  */
 export const isLocked = (plan: Plan, isReadOnly: boolean, phase: Phase) => isReadOnly || plan.isWaiting || plan.phase !== phase

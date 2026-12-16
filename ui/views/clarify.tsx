@@ -1,9 +1,9 @@
 import { field } from '../fields'
-import { isLocked } from '../util'
-import type { Ctx } from './common'
+import { isLocked } from '../../core/util'
+import type { Ctx } from '../context'
 import { Hints, ICON, Section } from './kit'
 
-/** The clarification round: what Claude understood, one card per point, the decisions so far. */
+/** The clarification round: what the agent understood, one card per point, the decisions so far. */
 export function ClarifyView(ctx: Ctx) {
   const { Box, Text, Button, ListButton, Input, Markdown } = ctx.ui
   const { plan, answers, act } = ctx
@@ -16,7 +16,7 @@ export function ClarifyView(ctx: Ctx) {
 
   return (
     <Box flexDirection="column">
-      {c.context !== '' && Section(ctx, 'What Claude understood')}
+      {c.context !== '' && Section(ctx, `What ${ctx.agent.name} understood`)}
       {c.context !== '' && <Markdown key="context" text={c.context} />}
 
       {Section(ctx, `Questions · round ${c.n}`, `${answered} of ${c.points.length} answered`)}
@@ -29,19 +29,19 @@ export function ClarifyView(ctx: Ctx) {
             key={`point:${p.id}`}
             flexDirection="column"
             borderStyle="round"
-            borderColor={isDone ? 'success' : 'inactive'}
+            borderColor={isDone ? ctx.theme.success : ctx.theme.muted}
             paddingX={1}
             marginTop={1}
           >
             <Box flexDirection="row" justifyContent="space-between">
               <Text wrap="truncate-end">
-                <Text color="claude" bold>
+                <Text color={ctx.theme.accent} bold>
                   {p.id}
                 </Text>
                 <Text dimColor> · </Text>
                 <Text bold>{p.topic}</Text>
               </Text>
-              <Text color={isDone ? 'success' : undefined} dimColor={!isDone}>
+              <Text color={isDone ? ctx.theme.success : undefined} dimColor={!isDone}>
                 {isDone ? `${ICON.viewed} answered` : `${i + 1}/${c.points.length}`}
               </Text>
             </Box>
@@ -59,11 +59,11 @@ export function ClarifyView(ctx: Ctx) {
                   return (
                     <ListButton key={`opt:${p.id}:${k}`} plain onPress={() => !locked && act.setAnswerChoice(p.id, o.label)}>
                       <Text wrap="wrap">
-                        <Text color={isOn ? 'claude' : undefined} bold={isOn}>
+                        <Text color={isOn ? ctx.theme.accent : undefined} bold={isOn}>
                           {isOn ? '◉ ' : '○ '}
                           {o.label}
                         </Text>
-                        {isRecommended ? <Text color="claude"> · recommended</Text> : ''}
+                        {isRecommended ? <Text color={ctx.theme.accent}> · recommended</Text> : ''}
                         {o.implication ? <Text dimColor> — {o.implication}</Text> : ''}
                       </Text>
                     </ListButton>
@@ -73,7 +73,7 @@ export function ClarifyView(ctx: Ctx) {
             )}
             {p.recommendation && !p.options.some(o => p.recommendation!.startsWith(o.label)) && (
               <Text wrap="wrap">
-                <Text color="claude" bold>Claude suggests: </Text>
+                <Text color={ctx.theme.accent} bold>{ctx.agent.name} suggests: </Text>
                 {p.recommendation}
               </Text>
             )}
@@ -93,7 +93,7 @@ export function ClarifyView(ctx: Ctx) {
       {plan.decisions.length > 0 && Section(ctx, 'Agreed so far', `${plan.decisions.length}`)}
       {plan.decisions.map(d => (
         <Text wrap="wrap">
-          <Text color="success">
+          <Text color={ctx.theme.success}>
             {ICON.viewed} {d.id}
           </Text>{' '}
           {d.decision}
@@ -109,11 +109,11 @@ export function ClarifyView(ctx: Ctx) {
         <Box flexDirection="column">
           {left > 0 && (
             <Text dimColor wrap="wrap">
-              {left} unanswered: Claude will go with its recommendation there.
+              {left} unanswered: {ctx.agent.name} will go with its recommendation there.
             </Text>
           )}
           <Box flexDirection="row" columnGap={1}>
-            <Button key="send-answers" variant="primary" label="Send answers to Claude" onPress={() => act.sendAnswers()} />
+            <Button key="send-answers" variant="primary" label={`Send answers to ${ctx.agent.name}`} onPress={() => act.sendAnswers()} />
             {ctx.round && <Button key="to-story" label={plan.kind === 'review' ? 'Back to the fixes' : 'Back to the drafts'} onPress={() => act.go('story')} />}
           </Box>
         </Box>

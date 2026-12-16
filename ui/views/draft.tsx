@@ -1,29 +1,29 @@
-import type { Note, NoteResponse } from '../../types'
-import { draftLines, fileSpan, labelOf, parseLine, reanchor, unifiedDiff, unplacedLines, type LineKind } from '../plan'
-import { isLocked } from '../util'
-import { notesOnNode, type Ctx } from './common'
-import type { LineRow, LinesProps } from './lines'
+import type { Note, NoteResponse } from '../../core/types'
+import { draftLines, fileSpan, labelOf, parseLine, reanchor, unifiedDiff, unplacedLines, type LineKind } from '../../core/plan'
+import { isLocked } from '../../core/util'
+import { notesOnNode, type Ctx } from '../context'
+import type { LineRow, Tone } from '../elements'
 import { ActionBar, Badge, Bullet, Composer, Hints, ICON, NoteRow, Section } from './kit'
 
 const MARK: Record<LineKind, string> = { add: '+', remove: '-', context: ' ', elided: '⋯', plain: ' ', hunk: '@' }
 /** The sign's colour. Added and removed lines are tinted instead, their sign bold in the text colour. */
-const MARK_COLOR: Record<LineKind, string | undefined> = {
+const MARK_TONE: Record<LineKind, Tone | undefined> = {
   add: undefined,
   remove: undefined,
   context: undefined,
-  elided: 'inactive',
+  elided: 'muted',
   plain: undefined,
-  hunk: 'suggestion',
+  hunk: 'info',
 }
-const STATUS: Record<NoteResponse['status'], { label: string; color: string }> = {
-  addressed: { label: '✓ addressed', color: 'success' },
-  declined: { label: '✗ declined', color: 'suggestion' },
-  'needs-discussion': { label: '? needs discussion', color: 'permission' },
+const STATUS: Record<NoteResponse['status'], { label: string; tone: Tone }> = {
+  addressed: { label: '✓ addressed', tone: 'success' },
+  declined: { label: '✗ declined', tone: 'info' },
+  'needs-discussion': { label: '? needs discussion', tone: 'discuss' },
 }
 
 /** One file's draft: why it changes, its decisions and risks, and lines you can comment on. */
 export function DraftView(ctx: Ctx) {
-  const { Box, Text, Button, ListButton, Code, Client } = ctx.ui
+  const { Box, Text, Button, ListButton, Code, LinePicker } = ctx.ui
   const { round, view, act } = ctx
   const node = round?.nodes.find(n => n.id === view.target)
   if (!round || !node) return <Text dimColor>That file is no longer in the plan.</Text>
@@ -36,7 +36,7 @@ export function DraftView(ctx: Ctx) {
   const causes = round.edges.filter(e => e.to === node.id)
   const effects = round.edges.filter(e => e.from === node.id)
   const notes = notesOnNode(ctx, node.id)
-  // Notes go on the drafts under review: not an earlier board's, not while Claude revises, not once approved.
+  // Notes go on the drafts under review: not an earlier board's, not while the agent revises, not once approved.
   const locked = isLocked(ctx.plan, ctx.isReadOnly, 'review')
   const lines = draftLines(node)
   const sel = view.selFrom !== null && view.selTo !== null ? { from: view.selFrom, to: view.selTo } : null
@@ -83,6 +83,28 @@ export function DraftView(ctx: Ctx) {
   const where =
     node.change !== 'add' && placed.length > 0 ? `at lines ${Math.min(...placed)}–${Math.max(...placed)} of the file` : ''
   const unplaced = unplacedLines(node)
+  const rows = lines.flatMap((raw, i): LineRow[] => {
+    const n = i + 1
+    const { kind, text, at } = parseLine(raw)
+    if (kind === 'hunk') {
+      return [{ line: 0, kind: 'hunk', text: `@@ ${locs ? `line ${at}` : `${at}`}${text ? ` · ${text}` : ''}`, no: '', mark: '', markColor: '', tone: '', flag: '', flagColor: '' }]
+    }
+    const hasNote = notes.some(x => x.target.kind === 'lines' && n >= x.target.from && n <= x.target.to)
+    const isTodo = /TODO\(draft\)/.test(text)
+    const tone = MARK_TONE[kind]
+    const row: LineRow = {
+      line: n,
+      kind: kind === 'elided' ? 'elided' : 'code',
+      text: kind === 'elided' ? `${text || '…'}${gapAt(i) ? ` (${gapAt(i)})` : ''}` : text,
+      no: lineNo(i),
+      mark: MARK[kind],
+      markColor: tone ? ctx.theme[tone] : '',
+      tone: kind === 'add' ? 'add' : kind === 'remove' ? 'remove' : '',
+      flag: hasNote ? ` ${ICON.note}` : isTodo ? ` ${ICON.todo}` : '  ',
+      flagColor: hasNote ? ctx.theme.info : isTodo ? ctx.theme.accent : '',
+    }
+    return [row]
+  })
 
   return (
     <Box flexDirection="column">
@@ -100,7 +122,7 @@ export function DraftView(ctx: Ctx) {
       <Box flexDirection="column" marginTop={1}>
         <Text wrap="wrap">
           {Badge(ctx, node.change)} <Text bold>{node.path}</Text>
-          {round.changedIds.includes(node.id) && <Text color="suggestion" italic> · changed in round {round.n}</Text>}
+          {round.changedIds.includes(node.id) && <Text color={ctx.theme.info} italic> · changed in round {round.n}</Text>}
         </Text>
         <Text italic>{node.title}</Text>
         {node.summary !== '' && <Text dimColor>{node.summary}</Text>}
@@ -110,7 +132,7 @@ export function DraftView(ctx: Ctx) {
         return (
           <ListButton key={`fixes:${id}`} plain onPress={() => act.openFinding(id)}>
             <Text wrap="truncate-end">
-              <Text color="success">✓ fixes {id}</Text>
+              <Text color={ctx.theme.success}>✓ fixes {id}</Text>
               {f ? <Text dimColor> · {f.title}</Text> : ''}
             </Text>
           </ListButton>
@@ -122,7 +144,7 @@ export function DraftView(ctx: Ctx) {
         <ListButton key={`cause:${e.from}`} plain onPress={() => act.openNode(e.from)}>
           <Text wrap="truncate-end">
             <Text dimColor>{ICON.cause} because of </Text>
-            <Text color="claude">{labelOf(round, e.from)}</Text>
+            <Text color={ctx.theme.accent}>{labelOf(round, e.from)}</Text>
             {e.label ? <Text dimColor> · {e.label}</Text> : ''}
           </Text>
         </ListButton>
@@ -131,7 +153,7 @@ export function DraftView(ctx: Ctx) {
         <ListButton key={`effect:${e.to}`} plain onPress={() => act.openNode(e.to)}>
           <Text wrap="truncate-end">
             <Text dimColor>{ICON.effect} drives </Text>
-            <Text color="claude">{labelOf(round, e.to)}</Text>
+            <Text color={ctx.theme.accent}>{labelOf(round, e.to)}</Text>
             {e.label ? <Text dimColor> · {e.label}</Text> : ''}
           </Text>
         </ListButton>
@@ -139,7 +161,7 @@ export function DraftView(ctx: Ctx) {
 
       {(node.keyDecisions.length > 0 || node.risks.length > 0) && Section(ctx, 'Decisions & risks')}
       {node.keyDecisions.map((k, i) => Bullet(ctx, `dec:${node.id}:${i}`, ICON.decision, undefined, k))}
-      {node.risks.map((k, i) => Bullet(ctx, `risk:${node.id}:${i}`, ICON.risk, 'warning', k))}
+      {node.risks.map((k, i) => Bullet(ctx, `risk:${node.id}:${i}`, ICON.risk, ctx.theme.warning, k))}
 
       {earlier.length > 0 && Section(ctx, `Your notes from round ${round.n - 1}`, `${earlier.length}`)}
       {earlier.map(note => {
@@ -160,11 +182,11 @@ export function DraftView(ctx: Ctx) {
               {'  '}
               {reply ? (
                 <Text>
-                  <Text color={STATUS[reply.status].color}>{STATUS[reply.status].label}</Text>
+                  <Text color={ctx.theme[STATUS[reply.status].tone]}>{STATUS[reply.status].label}</Text>
                   <Text> {reply.reply}</Text>
                 </Text>
               ) : (
-                <Text dimColor>no reply from Claude</Text>
+                <Text dimColor>no reply from {ctx.agent.name}</Text>
               )}
             </Text>
           </Box>
@@ -177,19 +199,19 @@ export function DraftView(ctx: Ctx) {
         diff ? undefined : [`${lines.length} lines`, where, todos ? `${todos} open ${ICON.todo}` : ''].filter(Boolean).join(' · '),
       )}
       {!diff && node.change !== 'add' && node.isFileRead === false && (
-        <Text color="warning" wrap="wrap">
-          {ICON.risk} {node.path} could not be read, so the line numbers are only Claude's.
+        <Text color={ctx.theme.warning} wrap="wrap">
+          {ICON.risk} {node.path} could not be read, so the line numbers are only {ctx.agent.name}'s.
         </Text>
       )}
       {!diff && unplaced > 0 && (
-        <Text color="warning" wrap="wrap">
-          {ICON.risk} {unplaced === 1 ? '1 line Claude quoted is' : `${unplaced} lines Claude quoted are`} not in the file word for word (maybe paraphrased), so {unplaced === 1 ? 'it has' : 'they have'} no line number.
+        <Text color={ctx.theme.warning} wrap="wrap">
+          {ICON.risk} {unplaced === 1 ? `1 line ${ctx.agent.name} quoted is` : `${unplaced} lines ${ctx.agent.name} quoted are`} not in the file word for word (maybe paraphrased), so {unplaced === 1 ? 'it has' : 'they have'} no line number.
         </Text>
       )}
       {before && (
         <Box flexDirection="row" columnGap={1}>
           <Button key="diff" hotkey="d" plain onPress={() => act.toggleDiff()}>
-            <Text color="claude">{view.showDiff ? '◉' : '○'} Show changes since round {round.n - 1}</Text>
+            <Text color={ctx.theme.accent}>{view.showDiff ? '◉' : '○'} Show changes since round {round.n - 1}</Text>
           </Button>
         </Box>
       )}
@@ -198,37 +220,14 @@ export function DraftView(ctx: Ctx) {
       ) : view.showDiff && before ? (
         <Text dimColor>No change since round {round.n - 1}.</Text>
       ) : (
-        <Client
+        <LinePicker
           key={`lines:${node.id}`}
-          module="./lines.tsx"
-          props={{
-            rows: lines.flatMap((raw, i): LineRow[] => {
-              const n = i + 1
-              const { kind, text, at } = parseLine(raw)
-              if (kind === 'hunk') {
-                return [{ line: 0, kind: 'hunk', text: `@@ ${locs ? `line ${at}` : `${at}`}${text ? ` · ${text}` : ''}`, no: '', mark: '', markColor: '', tone: '', flag: '', flagColor: '' }]
-              }
-              const hasNote = notes.some(x => x.target.kind === 'lines' && n >= x.target.from && n <= x.target.to)
-              const isTodo = /TODO\(draft\)/.test(text)
-              const row: LineRow = {
-                line: n,
-                kind: kind === 'elided' ? 'elided' : 'code',
-                text: kind === 'elided' ? `${text || '…'}${gapAt(i) ? ` (${gapAt(i)})` : ''}` : text,
-                no: lineNo(i),
-                mark: MARK[kind],
-                markColor: MARK_COLOR[kind] ?? '',
-                tone: kind === 'add' ? 'add' : kind === 'remove' ? 'remove' : '',
-                flag: hasNote ? ` ${ICON.note}` : isTodo ? ` ${ICON.todo}` : '  ',
-                flagColor: hasNote ? 'suggestion' : isTodo ? 'claude' : '',
-              }
-              return [row]
-            }),
-            gutter,
-            language: node.language,
-            path: node.path,
-            sel,
-            isReadOnly: locked,
-          } satisfies LinesProps}
+          rows={rows}
+          gutter={gutter}
+          language={node.language}
+          path={node.path}
+          sel={sel}
+          isReadOnly={locked}
         />
       )}
 
@@ -248,7 +247,7 @@ export function DraftView(ctx: Ctx) {
             <Button
               key="elaborate"
               hotkey="e"
-              label={isElaborating ? '⤢ Elaborate requested · undo' : '⤢ Ask Claude to elaborate'}
+              label={isElaborating ? '⤢ Elaborate requested · undo' : `⤢ Ask ${ctx.agent.name} to elaborate`}
               onPress={() => act.toggleElaborate(node.id)}
             />
           </Box>

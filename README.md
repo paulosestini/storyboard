@@ -91,13 +91,35 @@ Each session of a project has its own storyboards. Resuming a session (`claude -
 
 ## Development
 
-The plugin is a Claude Code mod: `hooks/register.tsx` registers the command, the tools Claude calls (`clarify`, `present`, `findings`, `verify`) and the pane. The views are in `hooks/views/`, and the state types in `types/index.d.ts`.
+The code is in three layers, and each imports only from the ones before it:
+
+- `core/`: the workflow, the prompts, the tools the agent calls (`clarify`, `present`, `findings`, `verify`) and what is saved. It reaches the outside only through the `Host` interface in `core/host.ts`; `core/storyboard.ts` is what a host calls.
+- `ui/`: the views, the screen's state and what each press does, drawn with the elements and the theme a host supplies (`ui/elements.ts`).
+- `hosts/claude-code/`: the Claude Code mod. `register.tsx` turns Claude Code's events into calls on the two layers above.
+
+`hooks/hooks.json` and `types/index.d.ts` stay where Claude Code looks for them: the first names the module to load, the second declares the state it keeps.
+
+### Connecting another application
+
+Add a folder under `hosts/` with:
+
+1. A `Host` (`core/host.ts`): where state and files are kept, how to send the agent a message, how to show a notice. `core/testing/memory-host.ts` is a complete one in memory.
+2. An `AgentProfile` (`core/agent.ts`): the agent's name, what it calls the tools, and the features its prompts may mention.
+3. Its own entry point, which registers the tools of `core/tools.ts` and calls `storyboard(host, runtime)` when something happens.
+4. To reuse the views, the `Elements` and `Theme` of `ui/elements.ts`, and the global `h` that JSX compiles to. `ui/app.tsx` draws the pane; `ui/controller.ts` handles presses and picks.
+
+### Testing
+
 
 Run Claude Code with your clone loaded (`claude --plugin-dir .`, or clone it into `~/.claude/skills/` as above). Then:
 
 ```sh
-claude plugin test .       # the test suite, hooks/storyboard.test.tsx
+claude plugin test .       # the tests, in core/ and hosts/claude-code/
 claude plugin validate .   # the manifest
+
+# core/ and ui/ compile without Claude Code's types, so nothing of it can slip in
+npx -p typescript tsc -p core
+npx -p typescript tsc -p ui
 ```
 
 The API types are generated into `.claude-plugin/types/` (ignored by git) when Claude Code first loads the plugin. After that, `npx -p typescript tsc -p . --noEmit` type-checks it.
