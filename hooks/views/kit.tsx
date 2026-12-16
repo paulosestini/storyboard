@@ -5,6 +5,7 @@
  */
 import type { ButtonProps, ElementChildren, RenderChildren } from 'claude-code'
 import type { Change, NoteKind, NoteTarget } from '../../types'
+import { field } from '../fields'
 import { builtSummary } from '../plan'
 import { isApprovedPhase, plural } from '../util'
 import { KIND_GLYPH, KIND_HINT, KINDS, PHASE_LABEL, pendingNotes, type Ctx, type UI } from './common'
@@ -305,9 +306,8 @@ export function Composer(ctx: Ctx, opts: { title: string; target: NoteTarget }) 
       )}
       {KindPicker(ctx, kinds)}
       <Input
-        key="note-text"
+        {...field('note-text', view.noteText)}
         placeholder={kind === 'elaborate' ? 'What should be made concrete? (optional)' : 'Your note… (Enter adds it)'}
-        value={view.noteText}
         onInput={(text: string) => act.setNoteText(text)}
         onSubmit={(text: string) => {
           if (!text.trim() && kind !== 'elaborate') return
@@ -425,9 +425,8 @@ export function ActionBar(ctx: Ctx) {
         <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} marginTop={1}>
           <Text bold>Note on the whole plan</Text>
           <Input
-            key="general"
+            {...field('general', view.generalText)}
             placeholder="Direction, missing pieces, overall concerns… (Enter adds it)"
-            value={view.generalText}
             onInput={(text: string) => act.setGeneralText(text)}
             onSubmit={(text: string) => text.trim() && act.addNote({ kind: 'general' }, text.trim())}
           />

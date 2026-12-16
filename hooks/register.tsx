@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Board, BoardKind, DraftNode, Finding, Note, NoteKind, NoteTarget, Plan, Review, Round, Saved, Screen, Triage, Verdict, View } from '../types'
+import { forgetFields, startDrawing } from './fields'
 import { boardOf, loadAll, planDir, save, saveState, sessionRoot } from './persist'
 import {
   answersMessage,
@@ -1001,6 +1002,11 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
+  on('ui.close', { id: PANE }, ($, e, next) => {
+    forgetFields()
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const ui = withListButton($.ui.resolve(e) as unknown as Ctx['ui'])
     const { Box, Text } = ui
@@ -1039,6 +1045,9 @@ export const register: Register = on => {
       triage: viewing?.triage ?? (await read($, triageAtom)),
       agents: viewing ? [] : await read($, agentsAtom),
     }
+
+    // From here to the end nothing is awaited: the fields drawn are this drawing's.
+    startDrawing()
 
     if (view.screen === 'list') return <Box flexDirection="column">{ListView(ctx)}</Box>
 

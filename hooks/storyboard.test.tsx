@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+import { field, forgetFields, startDrawing } from './fields'
 import { layoutDiagram } from './layout'
 import { layers, parseLine } from './plan'
 
@@ -163,6 +164,19 @@ async function none(ui: Any, text: RegExp | string, scope?: string) {
   if (found) throw new Error(`unexpected text ${text}${scope ? ` in ${scope}` : ''}`)
 }
 
+/** The drawn Input named `id`; its key also counts its openings (`note-text#3`). */
+async function input(ui: Any, id: string) {
+  const all = await ui.findAll({ type: 'Input' })
+  return all.find((i: Any) => new RegExp(`(^|:)${id}(:[^#]*)?#\\d+$`).test(i.props.key))
+}
+
+/** Types `text` into the Input named `id`: Enter by default, or one `change`. */
+async function enter(ui: Any, id: string, text: string, kind: 'change' | 'submit' = 'submit') {
+  const found = await input(ui, id)
+  if (!found) throw new Error(`no input ${id}`)
+  return ui.input({ key: found.props.key, text, kind })
+}
+
 const call = ($: Any, input: unknown): Promise<{ result?: string; deny?: string }> => $.tool.call(input)
 
 // ---------- plans ----------
@@ -174,7 +188,7 @@ test('clarify answers reach Claude', async ($, on) => {
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await must(ui, /Soft vs hard delete/)
   await ui.press({ key: 'opt:P1:0' })
-  await ui.input({ key: 'text:P1', text: 'keep it for audits', kind: 'change' })
+  await enter(ui, 'P1', 'keep it for audits', 'change')
   await ui.press({ key: 'send-answers' })
   await clock.advance(100)
   expect(sent.at(-1)).toContain('chose **Soft delete**; says: keep it for audits')
@@ -202,7 +216,7 @@ test('a line note is sent, answered and approved; Claude implements from the con
   expect(code?.props.language).toBe('python')
   await pick(ui, 'domain-user', 2, 3)
   await ui.press({ key: 'kind:change' })
-  await ui.input({ key: 'note-text', text: 'Raise DomainError here' })
+  await enter(ui, 'note-text', 'Raise DomainError here')
   await must(ui, /#n1 Change · draft lines 2–3/)
 
   await ui.press({ key: 'submit' })
@@ -257,10 +271,10 @@ test('approve with notes: they go with the approval, no new round', async ($, on
   await ui.press({ key: 'n:domain-user:0' })
   await pick(ui, 'domain-user', 2)
   await ui.press({ key: 'kind:change' })
-  await ui.input({ key: 'note-text', text: 'name it deactivate_user' })
+  await enter(ui, 'note-text', 'name it deactivate_user')
   // A plan note still in its composer goes too.
   await ui.press({ key: 'general-open' })
-  await ui.input({ key: 'general', text: 'log each deactivation', kind: 'change' })
+  await enter(ui, 'general', 'log each deactivation', 'change')
 
   await ui.press({ key: 'approve' })
   await must(ui, /You have 2 unsent notes/)
@@ -290,7 +304,7 @@ test('unsent notes are saved to plan.json as you go', async ($, on) => {
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'n:domain-user:0' })
   await pick(ui, 'domain-user', 2)
-  await ui.input({ key: 'note-text', text: 'not sent yet' })
+  await enter(ui, 'note-text', 'not sent yet')
   await clock.advance(1000)
   const plan = writes.filter(w => w.path.endsWith('plan.json')).at(-1)
   expect(plan?.text).toContain('not sent yet')
@@ -343,15 +357,15 @@ test('the mouse alone can review: dots, whole-file note, Add button, guarded sub
 
   // No composer until asked; then type and press Add, no Enter needed. A whole-file
   // note has no Elaborate kind: the file's own toggle is that.
-  expect(await ui.find({ type: 'Input', key: 'note-text' })).toBeUndefined()
+  expect(await input(ui, 'note-text')).toBeUndefined()
   await ui.press({ key: 'whole-note' })
   expect(await ui.find({ type: 'Button', key: 'kind:elaborate' })).toBeUndefined()
   await ui.press({ key: 'kind:question' })
   await must(ui, /You want an explanation/)
-  await ui.input({ key: 'note-text', text: 'Why not a service class?', kind: 'change' })
+  await enter(ui, 'note-text', 'Why not a service class?', 'change')
   await ui.press({ key: 'note-add' })
   await must(ui, /#n1 Question · whole file — Why not a service class\?/)
-  expect(await ui.find({ type: 'Input', key: 'note-text' })).toBeUndefined()
+  expect(await input(ui, 'note-text')).toBeUndefined()
 
   await ui.press({ key: 'submit' })
   await clock.advance(100)
@@ -372,10 +386,10 @@ test('a cancelled note on the plan is not sent, and a plan note is a comment', a
   await ui.press({ key: 'kind:elaborate' })
   await ui.press({ key: 'note-cancel' })
   await ui.press({ key: 'general-open' })
-  await ui.input({ key: 'general', text: 'discard me', kind: 'change' })
+  await enter(ui, 'general', 'discard me', 'change')
   await ui.press({ key: 'general-cancel' })
   await ui.press({ key: 'general-open' })
-  await ui.input({ key: 'general', text: 'keep me', kind: 'change' })
+  await enter(ui, 'general', 'keep me', 'change')
   expect((await ui.find({ type: 'Button', key: 'submit' }))?.props.label).toBe('Submit 1 note')
   await ui.press({ key: 'submit' })
   await clock.advance(100)
@@ -390,20 +404,20 @@ test('the pane stops waiting when Claude answers in the transcript', async ($, o
   await $.tool.call(PRESENT)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'general-open' })
-  await ui.input({ key: 'general', text: 'why?' })
+  await enter(ui, 'general', 'why?')
   await ui.press({ key: 'submit' })
   await clock.advance(100)
   await must(ui, /Claude is working on it/)
   // Notes cannot be added to a round under revision.
   await ui.press({ key: 'n:domain-user:0' })
   await pick(ui, 'domain-user', 2)
-  expect(await ui.find({ type: 'Input', key: 'note-text' })).toBeUndefined()
+  expect(await input(ui, 'note-text')).toBeUndefined()
   expect(await ui.find({ type: 'Button', key: 'whole-note' })).toBeUndefined()
   // Claude replies in the chat, with no tool: Submit and Approve work again.
   await turn($, 't1')
   await none(ui, /Claude is working on it/)
   await pick(ui, 'domain-user', 2)
-  expect(await ui.find({ type: 'Input', key: 'note-text' })).toBeDefined()
+  expect(await input(ui, 'note-text')).toBeDefined()
   // A new board Claude answers in the chat says so instead of waiting forever.
   await run($, 'something else')
   await clock.advance(100)
@@ -433,7 +447,7 @@ test('a follow-up storyboard knows the earlier one, and the earlier one opens re
   // Once approved, the drafts take no more notes.
   await ui.press({ key: 'n:domain-user:0' })
   await pick(ui, 'domain-user', 2)
-  expect(await ui.find({ type: 'Input', key: 'note-text' })).toBeUndefined()
+  expect(await input(ui, 'note-text')).toBeUndefined()
 
   // Storyboard #2: Claude is told about #1 and where its approved plan is.
   const ran = await run($, 'also clear the carts of deactivated users')
@@ -513,7 +527,7 @@ test('draft lines show where they go in the file', async ($, on) => {
   // A note on the rename line names its place in the file, in the pane and to Claude.
   await pick(ui, 'domain-user', 5)
   await must(ui, /Note on line 300/)
-  await ui.input({ key: 'note-text', text: 'keep rename as is' })
+  await enter(ui, 'note-text', 'keep rename as is')
   await ui.press({ key: 'submit' })
   await clock.advance(100)
   expect(sent.at(-1)).toContain('on L5 (line 300 of the file)')
@@ -534,7 +548,7 @@ test('lines: drag, shift-click, click again to clear; Cancel and Add clear the h
   await must(ui, /Note on draft lines 2–4/)
   await pick(ui, 'domain-user', 3)
   await pick(ui, 'domain-user', 3)
-  expect(await ui.find({ type: 'Input', key: 'note-text' })).toBeUndefined()
+  expect(await input(ui, 'note-text')).toBeUndefined()
   await none(ui, /^▌/, lines)
 
   // Cancel clears the highlight.
@@ -543,10 +557,10 @@ test('lines: drag, shift-click, click again to clear; Cancel and Add clear the h
   await none(ui, /^▌/, lines)
   // So does adding the note, and one click then opens the composer again.
   await pick(ui, 'domain-user', 2)
-  await ui.input({ key: 'note-text', text: 'a note' })
+  await enter(ui, 'note-text', 'a note')
   await none(ui, /^▌/, lines)
   await pick(ui, 'domain-user', 2)
-  expect(await ui.find({ type: 'Input', key: 'note-text' })).toBeDefined()
+  expect(await input(ui, 'note-text')).toBeDefined()
   await ui.unmount()
 })
 
@@ -653,7 +667,7 @@ test('a diagram is drawn as connected boxes; boxes, arrowheads and the arrow lis
   await must(ui, /Note on arrow Domain → Datasource/)
   await ui.press({ key: 'edge:dom->ds' })
   await ui.press({ key: 'edge:dom->ds' })
-  await ui.input({ key: 'note-text', text: 'Should go through a port' })
+  await enter(ui, 'note-text', 'Should go through a port')
   await must(ui, /#n1 Comment · arrow Domain → Datasource — Should go through a port/)
   await ui.unmount()
 })
@@ -781,7 +795,7 @@ test('a review: findings, fast decisions, a discussed finding, fixes and their c
   await ui.press({ key: 'finding:F2' })
   await choose(ui, CHIP.discuss, 0)
   await ui.press({ key: 'comment:F2' })
-  await ui.input({ key: 'comment-text', text: 'is this real?', kind: 'change' })
+  await enter(ui, 'comment-text', 'is this real?', 'change')
   await ui.press({ key: 'comment-save' })
   await ui.press({ key: 'finding:F3' })
   await choose(ui, CHIP.dismiss, 0)
@@ -925,6 +939,38 @@ test('undecided only: the finding you just decided stays until you move on; then
   await ui.unmount()
 })
 
+test('typing never redraws a field with another text, and each opening starts from the saved one', async ($, on) => {
+  engine(on, { disk: new Map([['src/pay.py', PAY]]) })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await call($, FINDINGS)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'finding:F1' })
+  await ui.press({ key: 'comment:F1' })
+  const opened = (await input(ui, 'comment-text')).props
+  // A redraw carrying typed text could land late and undo newer typing: it carries none.
+  for (const text of ['retry', 'retr', 'ret']) {
+    await enter(ui, 'comment-text', text, 'change')
+    expect((await input(ui, 'comment-text')).props).toMatchObject({ key: opened.key, value: '' })
+  }
+  // The surface keeps typed text by key: a cancelled one must not come back.
+  await ui.press({ key: 'comment-cancel' })
+  await ui.press({ key: 'comment:F1' })
+  const again = (await input(ui, 'comment-text')).props
+  expect(again.key === opened.key).toBe(false)
+  expect(again.value).toBe('')
+  await ui.unmount()
+})
+
+test('a field starts from the text in state after the pane was closed', () => {
+  const draw = (text: string) => (startDrawing(), field('f', text))
+  const first = draw('')
+  expect(draw('half a comm')).toEqual(first)
+  forgetFields()
+  const reopened = draw('half a comm')
+  expect(reopened.value).toBe('half a comm')
+  expect(reopened.key === first.key).toBe(false)
+})
+
 test('a comment on a finding is shown once saved, and can be edited or removed', async ($, on) => {
   const { sent, clock } = engine(on, { disk: new Map([['src/pay.py', PAY]]) })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -933,18 +979,18 @@ test('a comment on a finding is shown once saved, and can be edited or removed',
   await ui.press({ key: 'finding:F1' })
   // Enter saves; the comment stays on the finding, the composer closes.
   await ui.press({ key: 'comment:F1' })
-  await ui.input({ key: 'comment-text', text: 'retry only idempotent calls', kind: 'submit' })
+  await enter(ui, 'comment-text', 'retry only idempotent calls')
   await must(ui, /Your comment: retry only idempotent calls/)
-  expect(await ui.find({ type: 'Input', key: 'comment-text' })).toBeUndefined()
+  expect(await input(ui, 'comment-text')).toBeUndefined()
   // Edit opens it filled in; Cancel keeps the saved one.
   await ui.press({ key: 'comment-edit:F1' })
-  expect((await ui.find({ type: 'Input', key: 'comment-text' }))?.props.value).toBe('retry only idempotent calls')
-  await ui.input({ key: 'comment-text', text: 'never mind', kind: 'change' })
+  expect((await input(ui, 'comment-text'))?.props.value).toBe('retry only idempotent calls')
+  await enter(ui, 'comment-text', 'never mind', 'change')
   await ui.press({ key: 'comment-cancel' })
   await must(ui, /Your comment: retry only idempotent calls/)
   // A comment typed but not saved goes with the finding when you move on.
   await ui.press({ key: 'comment-edit:F1' })
-  await ui.input({ key: 'comment-text', text: 'retry with a cap', kind: 'change' })
+  await enter(ui, 'comment-text', 'retry with a cap', 'change')
   await ui.press({ key: 'finding:F2' })
   await must(ui, /· ● comment/)
   await ui.press({ key: 'finding:F1' })
@@ -958,7 +1004,7 @@ test('a comment on a finding is shown once saved, and can be edited or removed',
   await call($, { tool: 'mcp__storyboard__findings', title: 'Review', findings: FINDINGS.findings })
   await ui.press({ key: 'finding:F2' })
   await ui.press({ key: 'comment:F2' })
-  await ui.input({ key: 'comment-text', text: 'drop me', kind: 'submit' })
+  await enter(ui, 'comment-text', 'drop me')
   await ui.press({ key: 'comment-remove:F2' })
   await none(ui, /drop me/)
   expect(await ui.find({ type: 'Button', key: 'comment:F2' })).toBeDefined()

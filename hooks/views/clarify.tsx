@@ -1,3 +1,4 @@
+import { field } from '../fields'
 import { isLocked } from '../util'
 import type { Ctx } from './common'
 import { Hints, ICON, Section } from './kit'
@@ -78,10 +79,9 @@ export function ClarifyView(ctx: Ctx) {
             )}
             <Box marginTop={1}>
               <Input
-                key={`text:${p.id}`}
+                {...field(`text:${plan.seq}:${c.n}:${p.id}`, a?.text ?? '')}
                 label={p.options.length > 0 ? 'Comment' : 'Answer'}
                 placeholder={p.options.length > 0 ? 'Optional: add context or a different idea' : 'Type your answer'}
-                value={a?.text ?? ''}
                 onInput={(text: string) => !locked && act.setAnswerText(p.id, text)}
                 onSubmit={(text: string) => !locked && act.setAnswerText(p.id, text)}
               />

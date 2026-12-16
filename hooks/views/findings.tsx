@@ -4,6 +4,7 @@
  * and the decision), the others as one-line rows; what Claude filtered out; Send.
  */
 import type { Finding, Review, Severity, Triage, TriageDecision, View } from '../../types'
+import { field } from '../fields'
 import { DECISION_LABEL, recommendedOption, SEVERITY_RANK } from '../plan'
 import { findingWhere as where, isLocked, plural } from '../util'
 import type { ChoicesProps } from './choices'
@@ -212,9 +213,8 @@ function Comment(ctx: Ctx, f: Finding, locked: boolean) {
       <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1} marginTop={1}>
         <Text bold>{saved ? 'Edit your comment' : isDiscuss ? 'What do you want to discuss?' : 'Your comment'}</Text>
         <Input
-          key="comment-text"
+          {...field(`comment-text:${f.id}`, view.commentText)}
           placeholder={isDiscuss ? 'Your doubt, or what you want Claude to check (Enter saves)' : 'Context, or a different fix (Enter saves)'}
-          value={view.commentText}
           onInput={(text: string) => act.setCommentText(text)}
           onSubmit={(text: string) => act.saveComment(text)}
         />
