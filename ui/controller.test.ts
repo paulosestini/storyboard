@@ -20,6 +20,11 @@ const PRESENT = {
   nodes: [{ id: 'user', path: 'user.py', change: 'modify', title: 'deactivate()', draft: '+ def deactivate(self): ...' }],
 }
 
+const CLARIFY = {
+  title: 'Deactivate users',
+  points: [{ id: 'P1', topic: 'Delete', question: 'Keep the row?', options: [{ label: 'Soft delete' }] }],
+}
+
 const FINDINGS = {
   title: 'Review: retries',
   findings: [{ id: 'F1', title: 'Swallowed error', severity: 'critical', path: 'user.py', line: 1, explanation: 'Lost.', recommendation: 'Raise' }],
@@ -43,7 +48,7 @@ function lateSlot<T>(initial: T): Slot<T> {
 }
 
 /** A pane on a board made by `tool`: its actions, and the host behind it. */
-async function pane(tool: 'present' | 'findings', args: ToolInput) {
+async function pane(tool: 'clarify' | 'present' | 'findings', args: ToolInput) {
   const memory = memoryHost(new Map([['user.py', 'class User:\n    limit = 3\n']]))
   const ui: UiState = { view: lateSlot<View>(EMPTY_VIEW), viewing: lateSlot<Saved | null>(null) }
   const rt = createUiRuntime()
@@ -115,4 +120,77 @@ test('nothing is added to the current board while an earlier one is open', async
   act.toggleElaborate('user')
   await settle()
   expect(await host.state.notes.get()).toEqual([])
+})
+
+test('the last keys typed before Add note are in the note', async () => {
+  const { act, host } = await pane('present', PRESENT)
+  act.toggleGeneralNote()
+  await settle()
+  act.setGeneralText('log it, and tell the user')
+  act.commitGeneral()
+  await settle()
+  act.setNoteKind('question')
+  act.setNoteText('which error?')
+  act.commitNote({ kind: 'node', node: 'user' })
+  await settle()
+  expect((await host.state.notes.get()).map(n => [n.kind, n.text])).toEqual([
+    ['comment', 'log it, and tell the user'],
+    ['question', 'which error?'],
+  ])
+})
+
+test('the last keys typed before Save are in the comment', async () => {
+  const { act, host } = await pane('findings', FINDINGS)
+  act.openComment('F1')
+  await settle()
+  act.setCommentText('retry only idempotent calls')
+  act.saveComment()
+  await settle()
+  expect((await host.state.triage.get()).F1?.text).toBe('retry only idempotent calls')
+})
+
+test('pressing a send button twice, or two of them at once, sends one message', async () => {
+  const answers = await pane('clarify', CLARIFY)
+  const asked = answers.sent.length
+  answers.act.sendAnswers()
+  answers.act.sendAnswers()
+  await settle()
+  expect(answers.sent.length - asked).toBe(1)
+
+  const notes = await pane('present', PRESENT)
+  await notes.sb.decide.addNote({ kind: 'general' }, 'comment', 'log it')
+  const before = notes.sent.length
+  notes.act.submitFeedback()
+  notes.act.submitFeedback()
+  notes.act.approveConfirmed(true)
+  await settle()
+  expect(notes.sent.length - before).toBe(1)
+  expect(notes.sent.at(-1)).toContain('log it')
+
+  const plan = await pane('present', PRESENT)
+  const unapproved = plan.sent.length
+  plan.act.approveConfirmed(false)
+  plan.act.approveConfirmed(false)
+  await settle()
+  expect(plan.sent.length - unapproved).toBe(1)
+
+  const review = await pane('findings', FINDINGS)
+  await review.sb.decide.setTriage('F1', t => ({ ...t, decision: 'fix' }))
+  const undecided = review.sent.length
+  review.act.sendDecisions()
+  review.act.sendDecisions()
+  await settle()
+  expect(review.sent.length - undecided).toBe(1)
+})
+
+test('a send that failed can be tried again', async () => {
+  const { host, sb, sent } = await pane('present', PRESENT)
+  await sb.decide.addNote({ kind: 'general' }, 'comment', 'log it')
+  const before = sent.length
+  const { visited } = host.state
+  host.state.visited = { ...visited, get: () => Promise.reject(new Error('gone')) }
+  await sb.decide.submitFeedback(async () => '').catch(() => {})
+  host.state.visited = visited
+  await sb.decide.submitFeedback(async () => 'again')
+  expect(sent.length - before).toBe(1)
 })

@@ -14,9 +14,11 @@ import { EMPTY_VIEW, homeScreen, shownFindings, type UiState, type View } from '
 export type UiRuntime = {
   /** The current board's view, kept while an earlier board is open from the list. */
   parkedView: View | null
+  /** Done once every key typed so far is in the state. Wait for it before reading typed text. */
+  typing: Promise<unknown>
 }
 
-export const createUiRuntime = (): UiRuntime => ({ parkedView: null })
+export const createUiRuntime = (): UiRuntime => ({ parkedView: null, typing: Promise.resolve() })
 
 const CLEAR_NOTE: Partial<View> = {
   selFrom: null,
@@ -78,6 +80,15 @@ export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntim
   const { state } = host
   const { decide } = sb
   const setView = (patch: Partial<View>) => ui.view.update(v => ({ ...v, ...patch }))
+  /** Changes what is being written. A press may come before the change lands: `typedView` waits for it. */
+  const type = (patch: Partial<View>) => {
+    rt.typing = Promise.allSettled([rt.typing, setView(patch)])
+  }
+  /** The view with everything typed so far in it. */
+  const typedView = async () => {
+    await rt.typing
+    return ui.view.get()
+  }
   const isEarlierShown = async () => (await ui.viewing.get()) !== null
   /** The plan and decisions on screen: an earlier board's while one is open. */
   const shown = async () => {
@@ -86,7 +97,7 @@ export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntim
   }
   /** A note on the plan typed in its open composer but not added. */
   const typedNote = async () => {
-    const view = await ui.view.get()
+    const view = await typedView()
     return view.composeGeneral ? view.generalText.trim() : ''
   }
 
@@ -100,7 +111,7 @@ export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntim
    * has text, else the composer just closes (the comment it was editing stays).
    */
   async function flushComment() {
-    const view = await ui.view.get()
+    const view = await typedView()
     if (!view.commentFor) return
     const text = view.commentText.trim()
     if (text) await setTriage(view.commentFor, t => ({ ...t, text }))
@@ -136,7 +147,7 @@ export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntim
       const saved = (await loadAll(host)).find(s => s.plan.seq === seq)
       if (!saved) return host.notify(`Storyboard #${seq} could not be read from disk.`)
       // The current board's place (chapter, file, typed plan note) waits for the way back.
-      if (!(await isEarlierShown())) rt.parkedView = await ui.view.get()
+      if (!(await isEarlierShown())) rt.parkedView = await typedView()
       await ui.viewing.update(() => saved)
       await setView({ ...EMPTY_VIEW, screen: homeScreen(saved.plan) })
     },
@@ -154,17 +165,17 @@ export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntim
 
     // Notes on the drafts.
     pickElement: element => void setView({ element }),
-    setNoteKind: noteKind => void setView({ noteKind }),
-    setNoteText: noteText => void setView({ noteText }),
+    setNoteKind: noteKind => type({ noteKind }),
+    setNoteText: noteText => type({ noteText }),
     addNote: async (target, text) => {
       if (await isEarlierShown()) return
       // A note on the plan has no kind picker: it is a comment.
-      const kind = target.kind === 'general' ? 'comment' : (await ui.view.get()).noteKind
+      const kind = target.kind === 'general' ? 'comment' : (await typedView()).noteKind
       if (!(await decide.addNote(target, kind, text))) return
       await setView(target.kind === 'general' ? { generalText: '', composeGeneral: false, confirmApprove: false } : CLEAR_NOTE)
     },
     commitNote: async target => {
-      const view = await ui.view.get()
+      const view = await typedView()
       const text = view.noteText.trim()
       if (!text && view.noteKind !== 'elaborate') return host.notify('Type the note first.')
       await all.addNote(target, text)
@@ -174,9 +185,9 @@ export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntim
     // Closing the plan note's composer drops what was typed in it.
     toggleGeneralNote: () =>
       void ui.view.update(v => (v.composeGeneral ? { ...v, composeGeneral: false, generalText: '' } : { ...v, composeGeneral: true })),
-    setGeneralText: generalText => void setView({ generalText }),
+    setGeneralText: generalText => type({ generalText }),
     commitGeneral: async () => {
-      const text = (await ui.view.get()).generalText.trim()
+      const text = (await typedView()).generalText.trim()
       if (!text) return host.notify('Type the note first.')
       await all.addNote({ kind: 'general' }, text)
     },
@@ -222,9 +233,9 @@ export function controller(sb: Storyboard, host: Host, ui: UiState, rt: UiRuntim
       const { triage } = await shown()
       await setView({ finding: id, pinned: id, commentFor: id, commentText: triage[id]?.text ?? '' })
     },
-    setCommentText: commentText => void setView({ commentText }),
+    setCommentText: commentText => type({ commentText }),
     saveComment: async text => {
-      const view = await ui.view.get()
+      const view = await typedView()
       if (!view.commentFor) return
       await setTriage(view.commentFor, t => ({ ...t, text: (text ?? view.commentText).trim() }))
       await setView({ commentFor: null, commentText: '' })

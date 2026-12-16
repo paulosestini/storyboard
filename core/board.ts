@@ -16,9 +16,11 @@ export type Runtime = {
    */
   watchedTurn: string | undefined
   saveTimer: Timer | null
+  /** Something is being sent to the agent: a second press, before the first is done, sends nothing. */
+  isSending: boolean
 }
 
-export const createRuntime = (): Runtime => ({ watchedTurn: undefined, saveTimer: null })
+export const createRuntime = (): Runtime => ({ watchedTurn: undefined, saveTimer: null, isSending: false })
 
 export const EMPTY_SAVED: Saved = { plan: EMPTY_PLAN, notes: [], answers: {}, built: [], triage: {} }
 

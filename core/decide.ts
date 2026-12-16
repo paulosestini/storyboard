@@ -52,6 +52,19 @@ export function decisions(host: Host, rt: Runtime) {
     persistSoon(host, rt)
   }
 
+  /** `run`, unless a send is already under way. The check and the mark are made at once, before anything is awaited. */
+  const oneAtATime =
+    <A extends unknown[]>(run: (...args: A) => Promise<void>) =>
+    async (...args: A) => {
+      if (rt.isSending) return
+      rt.isSending = true
+      try {
+        await run(...args)
+      } finally {
+        rt.isSending = false
+      }
+    }
+
   return {
     canNote,
     setTriage,
@@ -97,7 +110,7 @@ export function decisions(host: Host, rt: Runtime) {
       await state.answers.update(a => ({ ...a, [pointId]: { choice: a[pointId]?.choice ?? null, text } }))
       persistSoon(host, rt)
     },
-    sendAnswers: async () => {
+    sendAnswers: oneAtATime(async () => {
       const plan = await state.plan.get()
       if (!plan.clarify || isLocked(plan, false, 'clarify')) return
       const text = answersMessage(agent, plan, await state.answers.get())
@@ -105,10 +118,10 @@ export function decisions(host: Host, rt: Runtime) {
       await state.plan.update(p => ({ ...p, isWaiting: true }))
       waiting()
       host.send(text)
-    },
+    }),
 
     /** Sends the round's notes, and the one still being written. */
-    submitFeedback: async (typedNote: TypedNote) => {
+    submitFeedback: oneAtATime(async (typedNote: TypedNote) => {
       const plan = await state.plan.get()
       const round = lastRound(plan)
       if (!round || isLocked(plan, false, 'review')) return
@@ -125,9 +138,9 @@ export function decisions(host: Host, rt: Runtime) {
       waiting()
       host.notify(`Sent ${plural(pending.length, 'note')} to ${agent.name}`)
       host.send(text)
-    },
+    }),
     /** Approves the round. Unsent notes, and the one still being written, go with it or are dropped. */
-    approve: async (withNotes: boolean, typedNote: TypedNote) => {
+    approve: oneAtATime(async (withNotes: boolean, typedNote: TypedNote) => {
       const plan = await state.plan.get()
       const round = lastRound(plan)
       if (!round || isLocked(plan, false, 'review')) return
@@ -144,7 +157,7 @@ export function decisions(host: Host, rt: Runtime) {
       await persistNow(host)
       host.status('Storyboard: approved, implementing')
       host.send(approvalMessage(agent, approved, round, triage, path, notes))
-    },
+    }),
 
     /** Every undecided finding with a recommendation: fix it that way. */
     acceptRecommended: async () => {
@@ -207,7 +220,7 @@ export function decisions(host: Host, rt: Runtime) {
       return true
     },
     /** Sends the decisions. `saveTyped` saves a comment still being written, so it goes too. */
-    sendDecisions: async (saveTyped: () => Promise<void>) => {
+    sendDecisions: oneAtATime(async (saveTyped: () => Promise<void>) => {
       const plan = await inTriage()
       const r = plan?.review
       if (!plan || !r) return
@@ -229,6 +242,6 @@ export function decisions(host: Host, rt: Runtime) {
       await persistNow(host)
       waiting()
       host.send(text)
-    },
+    }),
   }
 }
