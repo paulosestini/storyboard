@@ -8,6 +8,7 @@ import {
   EMPTY_SAVED,
   lastRound,
   loadBoard,
+  nextSeq,
   persistNow,
   persistSoon,
   type Runtime,
@@ -17,6 +18,7 @@ import {
 import { callTool, type ToolInput } from './calls'
 import { decisions } from './decide'
 import type { Host } from './host'
+import { oneLine } from './input'
 import { builtSummary, EMPTY_PLAN } from './plan'
 import { protocol, reviewProtocol } from './protocol'
 import { loadAll } from './storage'
@@ -62,7 +64,7 @@ export function storyboard(host: Host, rt: Runtime) {
     const plan = await state.plan.get()
     if (plan.slug) await persistNow(host)
     const earlier = (await state.boards.get()).filter(b => b.phase !== 'idle')
-    const seq = Math.max(plan.seq, ...earlier.map(b => b.seq), 0) + 1
+    const seq = await nextSeq(host)
     const title = isReview ? (request ? `Review: ${request}`.slice(0, 40) : 'Code review') : request.slice(0, 40)
     const started: Plan = {
       ...EMPTY_PLAN,
@@ -162,7 +164,8 @@ export function storyboard(host: Host, rt: Runtime) {
     /** The agent started a subagent: listed while a review runs, so the user sees progress. */
     agentStarted: async (label: string) => {
       const plan = await state.plan.get()
-      if (plan.kind === 'review' && plan.isWaiting && !plan.review) await state.agents.update(list => [...list, label])
+      if (plan.kind === 'review' && plan.isWaiting && !plan.review)
+        await state.agents.update(list => [...list, oneLine(label)])
     },
 
     /** The agent wrote a file: after approval, the planned file is ticked off. */

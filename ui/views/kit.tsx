@@ -469,14 +469,14 @@ export function ActionBar(ctx: Ctx) {
                 key="approve-notes"
                 variant="primary"
                 label={`Approve with ${plural(count, 'note')}`}
-                onPress={() => act.approveConfirmed(true)}
+                onPress={() => act.approveConfirmed(round.n, true)}
               />
             )}
             <Button
               key="approve-yes"
               variant={count > 0 ? undefined : 'primary'}
               label={count > 0 ? 'Approve, drop notes' : 'Approve & implement'}
-              onPress={() => act.approveConfirmed()}
+              onPress={() => act.approveConfirmed(round.n)}
             />
             <Button
               key="approve-no"

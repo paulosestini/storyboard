@@ -5,6 +5,16 @@ import { KIND_RULES } from './protocol'
 import type { Answer, Finding, Note, Plan, Round, Triage, TriageDecision } from './types'
 import { findingWhere, nodeLabel } from './util'
 
+/** The agent's prose as a quote, so nothing in it passes for a section of the file it goes in. */
+const prose = (text: string): string[] => (text ? text.split('\n').map(l => `> ${l}`.trimEnd()) : [''])
+
+/** Code in a fence longer than any run of backticks in it, so it cannot close the block. */
+function fenced(language: string | null, code: string): string[] {
+  const longest = Math.max(0, ...(code.match(/`+/g) ?? []).map(run => run.length))
+  const fence = '`'.repeat(Math.max(3, longest + 1))
+  return [fence + (language && /^[\w+#.-]+$/.test(language) ? language : ''), code, fence]
+}
+
 const quoteOf = (f: Finding, q: { from: number; to: number }) =>
   f.excerpt.filter(l => l.n >= q.from && l.n <= q.to).map(l => `    > ${l.n}: ${l.text}`)
 
@@ -168,7 +178,7 @@ export function approvedPlanMarkdown(
         '',
         `Round ${round.n}, not approved yet: notes the user sent are in feedback-N.md.`,
       ]
-  const lines = [...head, '', '## Summary', '', round.summary, '']
+  const lines = [...head, '', '## Summary', '', ...prose(round.summary), '']
   if (plan.decisions.length > 0) {
     lines.push('## Decisions', '', ...plan.decisions.map(d => `- **${d.id}** ${d.decision}`), '')
   }
@@ -194,21 +204,21 @@ export function approvedPlanMarkdown(
     }
   }
   lines.push('## Story', '')
-  for (const c of round.story) lines.push(`### ${c.title}`, '', c.narrative, '')
+  for (const c of round.story) lines.push(`### ${c.title}`, '', ...prose(c.narrative), '')
   lines.push('## File changes', '')
   for (const row of mapRows(round)) {
     if (row.seeAbove) continue
     const n = row.node
     lines.push(`### ${n.path} (${n.change})`, '', n.title, '')
     if ((n.fixes ?? []).length > 0) lines.push(`Fixes: ${n.fixes.join(', ')}`, '')
-    if (n.summary) lines.push(n.summary, '')
+    if (n.summary) lines.push(...prose(n.summary), '')
     const because = round.edges
       .filter(e => e.to === n.id)
       .map(e => `${labelOf(round, e.from)}${e.label ? `: ${e.label}` : ''}`)
     if (because.length > 0) lines.push(`Changes because of: ${because.join('; ')}`, '')
     if (n.keyDecisions.length > 0) lines.push('Key decisions:', ...n.keyDecisions.map(k => `- ${k}`), '')
     if (n.risks.length > 0) lines.push('Risks:', ...n.risks.map(k => `- ${k}`), '')
-    lines.push('```' + (n.language ?? ''), n.draft, '```', '')
+    lines.push(...fenced(n.language, n.draft), '')
   }
   for (const d of round.diagrams) {
     lines.push(`## Diagram: ${d.title}`, '')

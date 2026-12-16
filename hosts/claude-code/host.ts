@@ -45,16 +45,31 @@ export function openPane($: EngineInterface, title: string, full = false) {
   })
 }
 
+/** Whether Claude may read `path` now without anyone being asked. Any doubt is a no. */
+async function mayRead($: EngineInterface, path: string): Promise<boolean> {
+  try {
+    const file_path = path.startsWith('/') ? path : `${await $.session.cwd()}/${path}`
+    return (await $.tool.check({ tool: 'Read', input: { file_path } })).decision === 'allow'
+  } catch {
+    return false
+  }
+}
+
+async function readText($: EngineInterface, path: string): Promise<string | null> {
+  const text = await $.fs.read(path).catch(() => null)
+  return typeof text === 'string' ? text : null
+}
+
 export function hostOf($: EngineInterface, uiRuntime: UiRuntime): Host {
   const { core, ui } = stateOf($)
   return {
     agent: CLAUDE,
     state: core,
     files: {
-      read: async path => {
-        const text = await $.fs.read(path).catch(() => null)
-        return typeof text === 'string' ? text : null
-      },
+      // `$.fs` reads whatever the plugin asks for, so the user's rules are asked first, as if
+      // Claude had called Read: without this, a path in a tool call reads what Claude may not.
+      readForAgent: async path => ((await mayRead($, path)) ? readText($, path) : null),
+      read: path => readText($, path),
       write: async (path, text) => {
         await $.fs.write(path, text)
       },

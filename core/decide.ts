@@ -150,11 +150,15 @@ export function decisions(host: Host, rt: Runtime) {
       host.notify(`Sent ${plural(pending.length, 'note')} to ${agent.name}`)
       host.send(text)
     }),
-    /** Approves the round. Unsent notes, and the one still being written, go with it or are dropped. */
-    approve: oneAtATime(async (withNotes: boolean, typedNote: TypedNote) => {
+    /**
+     * Approves round `shown`, the one on the user's screen: not one that arrived as they
+     * pressed. Unsent notes, and the one still being written, go with it or are dropped.
+     */
+    approve: oneAtATime(async (shown: number, withNotes: boolean, typedNote: TypedNote) => {
       const plan = await state.plan.get()
       const round = lastRound(plan)
       if (!round || isLocked(plan, false, 'review')) return
+      if (round.n !== shown) return host.notify(`Round ${round.n} just arrived: look at it before approving.`)
       const approved: Plan = { ...plan, phase: 'approved' }
       const triage = await state.triage.get()
       // With notes: they go with the approval, and stay listed as sent. Without: dropped.

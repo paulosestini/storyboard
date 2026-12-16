@@ -1,9 +1,10 @@
 /** The current board: loading, saving and restoring it, and reading the project files it is about. */
 import type { BoardEvent, Host, Timer } from './host'
 import { approvedPlanMarkdown } from './messages'
+import { oneLine, reveal } from './input'
 import { EMPTY_PLAN, excerptOf, locateLines } from './plan'
 import { type Dismissed, protocol, reviewProtocol } from './protocol'
-import { boardOf, loadAll, planDir, save, saveState } from './storage'
+import { boardOf, foldersOnDisk, loadAll, planDir, save, saveState } from './storage'
 import type { Board, DraftNode, Finding, Plan, Review, Round, Saved } from './types'
 import { findingWhere, isApprovedPhase } from './util'
 
@@ -69,7 +70,11 @@ export async function loadBoard(host: Host, rt: Runtime, saved: Saved, event: Bo
 
 /** Loads this session's storyboards from disk: the list, and the newest one as the current board. */
 export async function restore(host: Host, rt: Runtime): Promise<Saved | null> {
-  const all = await loadAll(host)
+  const damaged: string[] = []
+  const all = await loadAll(host, folder => damaged.push(folder))
+  if (damaged.length > 0) {
+    host.notify(`Storyboard could not read ${damaged.join(', ')}: left out of the list, its files are untouched.`)
+  }
   const boards: Board[] = []
   for (const saved of all) boards.push(await boardOf(host, saved.plan))
   await host.state.boards.update(() => boards)
@@ -115,15 +120,26 @@ The user reopened Storyboard #${plan.seq} "${plan.title}" (phase: ${plan.phase},
 /** The plan's session and number, filled in when the agent calls a tool without the command first. */
 export async function ensureIds(host: Host, plan: Plan): Promise<Pick<Plan, 'sessionId' | 'seq'>> {
   const sessionId = plan.sessionId || (await host.sessionId())
-  if (plan.seq > 0) return { sessionId, seq: plan.seq }
+  return { sessionId, seq: plan.seq > 0 ? plan.seq : await nextSeq(host) }
+}
+
+/** The next board's number: past every folder on disk too, so a board that could not be read is not written over. */
+export async function nextSeq(host: Host): Promise<number> {
   const boards = await host.state.boards.get()
-  return { sessionId, seq: Math.max(0, ...boards.map(b => b.seq)) + 1 }
+  const folders = (await foldersOnDisk(host)).map(name => Number(/^\d{1,6}(?=-)/.exec(name)?.[0] ?? 0))
+  return Math.max(0, (await host.state.plan.get()).seq, ...boards.map(b => b.seq), ...folders) + 1
+}
+
+/** A project file the agent named, hidden characters written out; null when it cannot be read, or the agent may not. */
+async function projectFile(host: Host, path: string): Promise<string | null> {
+  const text = path ? await host.files.readForAgent(path) : null
+  return text === null ? null : reveal(text.replace(/^\ufeff/, ''))
 }
 
 /** Reads a changed file as it is now and works out where each draft line goes in it. */
 export async function withFileLines(host: Host, node: DraftNode): Promise<DraftNode> {
   if (node.change === 'add') return { ...node, fileLines: locateLines(node, null), isFileRead: undefined }
-  const text = await host.files.read(node.path)
+  const text = await projectFile(host, node.path)
   return { ...node, fileLines: locateLines(node, text), isFileRead: text !== null }
 }
 
@@ -132,7 +148,7 @@ export async function withExcerpts(host: Host, review: Review): Promise<Review> 
   const texts = new Map<string, string | null>()
   const findings: Finding[] = []
   for (const f of review.findings) {
-    if (!texts.has(f.path)) texts.set(f.path, f.path ? await host.files.read(f.path) : null)
+    if (!texts.has(f.path)) texts.set(f.path, await projectFile(host, f.path))
     const text = texts.get(f.path) ?? null
     findings.push({
       ...f,
@@ -150,7 +166,7 @@ export function dismissedOf(all: Saved[]): Dismissed[] {
     for (const f of saved.plan.review?.findings ?? []) {
       const t = saved.triage[f.id]
       if (t?.decision === 'dismiss')
-        out.push({ seq: saved.plan.seq, where: findingWhere(f, '-'), title: f.title, reason: t.text.trim() })
+        out.push({ seq: saved.plan.seq, where: findingWhere(f, '-'), title: oneLine(f.title), reason: t.text.trim() })
     }
   }
   return out

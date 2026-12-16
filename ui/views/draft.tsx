@@ -12,6 +12,7 @@ import type { Note, NoteResponse } from '../../core/types'
 import { isLocked } from '../../core/util'
 import { type Ctx, notesOnNode } from '../context'
 import type { LineRow, Tone } from '../elements'
+import { wrapRows } from '../rows'
 import { ActionBar, Badge, Bullet, Composer, Hints, ICON, NoteRow, Section } from './kit'
 
 const MARK: Record<LineKind, string> = { add: '+', remove: '-', context: ' ', elided: '⋯', plain: ' ', hunk: '@' }
@@ -268,7 +269,7 @@ export function DraftView(ctx: Ctx) {
       ) : (
         <LinePicker
           key={`lines:${node.id}`}
-          rows={rows}
+          rows={wrapRows(rows, ctx.columns - gutter)}
           gutter={gutter}
           language={node.language}
           path={node.path}

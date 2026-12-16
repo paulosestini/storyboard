@@ -90,7 +90,7 @@ test('the last keys typed before Approve with notes go with the note', async () 
   act.toggleGeneralNote()
   await settle()
   act.setGeneralText('log it, and tell the user')
-  act.approveConfirmed(true)
+  act.approveConfirmed(1, true)
   await settle()
   expect(sent.at(-1)).toContain('log it, and tell the user')
 })
@@ -117,7 +117,7 @@ test('a file opened while the approval is being saved stays open', async () => {
     if (path.endsWith('plan.json')) await isFinished
     await write(path, text)
   }
-  act.approveConfirmed(false)
+  act.approveConfirmed(1)
   await settle()
   expect((await host.state.plan.get()).phase).toBe('approved')
   act.openNode('user')
@@ -177,15 +177,15 @@ test('pressing a send button twice, or two of them at once, sends one message', 
   const before = notes.sent.length
   notes.act.submitFeedback()
   notes.act.submitFeedback()
-  notes.act.approveConfirmed(true)
+  notes.act.approveConfirmed(1, true)
   await settle()
   expect(notes.sent.length - before).toBe(1)
   expect(notes.sent.at(-1)).toContain('log it')
 
   const plan = await pane('present', PRESENT)
   const unapproved = plan.sent.length
-  plan.act.approveConfirmed(false)
-  plan.act.approveConfirmed(false)
+  plan.act.approveConfirmed(1)
+  plan.act.approveConfirmed(1)
   await settle()
   expect(plan.sent.length - unapproved).toBe(1)
 

@@ -41,7 +41,8 @@ const Lines: ClientModule<LinePickerProps, State> = (props, surface) => {
     if (surface.state) surface.setState(state)
   }
   const sel = state.sel
-  const lines = rows.filter(r => r.line > 0).map(r => r.line)
+  // A long line takes several rows: each line once.
+  const lines = [...new Set(rows.filter(r => r.line > 0).map(r => r.line))]
   const first = lines[0] ?? 0
   const last = lines[lines.length - 1] ?? 0
 

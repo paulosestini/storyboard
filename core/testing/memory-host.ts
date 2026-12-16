@@ -33,6 +33,8 @@ export function memoryHost(files = new Map<string, string>(), agent: AgentProfil
   const sent: string[] = []
   const events: BoardEvent[] = []
   const notices: string[] = []
+  /** Files the agent may not read. */
+  const blocked = new Set<string>()
   let timers: { at: number; run: () => void }[] = []
   let now = 0
 
@@ -49,6 +51,7 @@ export function memoryHost(files = new Map<string, string>(), agent: AgentProfil
       boards: slot([]),
     },
     files: {
+      readForAgent: async path => (blocked.has(path) ? null : (files.get(path) ?? null)),
       read: async path => files.get(path) ?? null,
       write: async (path, text) => {
         files.set(path, text)
@@ -91,5 +94,5 @@ export function memoryHost(files = new Map<string, string>(), agent: AgentProfil
     for (const t of due) t.run()
   }
 
-  return { host, files, sent, events, notices, advance }
+  return { host, files, blocked, sent, events, notices, advance }
 }

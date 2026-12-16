@@ -44,8 +44,8 @@ const TERMINAL_ONLY =
 const toolNamed = (name: ToolName) => ({ tool: new RegExp(`^${CLAUDE.tool(name)}$`) })
 const inputOf = (e: unknown) => e as ToolInput
 
-/** Claude Code's tools that write a file. */
-const WRITES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+/** Claude Code's tools that start an agent or write a file: the only ones of its own the plugin watches. */
+const WATCHED = /^(Agent|Task|Edit|Write|MultiEdit|NotebookEdit)$/
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -90,7 +90,7 @@ export const register: Register = on => {
   )
 
   // Claude's other tools, for progress: the agents it starts, the files it writes.
-  on('tool.call', async ($, e, next) => {
+  on('tool.call', { tool: WATCHED }, async ($, e, next) => {
     const tool = String(e.tool)
     const args = inputOf(e)
     if (tool === 'Agent' || tool === 'Task') {
@@ -98,7 +98,7 @@ export const register: Register = on => {
       return next(e)
     }
     const result = await next(e)
-    if (!WRITES.has(tool) || result.deny !== undefined || result.isError) return result
+    if (result.deny !== undefined || result.isError) return result
     const path = String(args.file_path ?? args.notebook_path ?? '')
     if (path) await connect($).sb.fileWritten(path)
     return result

@@ -83,7 +83,10 @@ const PRESENT = {
 }
 
 // The test kit's own types are generic over every surface.
-function engine(on: any, opts: { disk?: Map<string, string>; sessionId?: string; surfaces?: string[] } = {}) {
+function engine(
+  on: any,
+  opts: { disk?: Map<string, string>; sessionId?: string; surfaces?: string[]; denied?: string[] } = {},
+) {
   const disk = opts.disk ?? new Map<string, string>()
   const sessionId = opts.sessionId ?? 'sess-1'
   const clock = mock.clock(on)
@@ -134,6 +137,11 @@ function engine(on: any, opts: { disk?: Map<string, string>; sessionId?: string;
     if (key === undefined) throw new Error(`ENOENT: ${e.path}`)
     return { value: disk.get(key)! }
   })
+  on('session.cwd', () => ({ value: '/work' }))
+  // The user's permission rules: Claude may read the project, except what `denied` names.
+  on('tool.check', (_: unknown, e: { tool: string; input: { file_path: string } }) => ({
+    decision: e.tool === 'Read' && opts.denied?.includes(e.input.file_path) ? 'deny' : 'allow',
+  }))
   on('tool.call', () => ({ result: {} }))
   on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
   on('turn.complete', (_: unknown, e: { answer: string }) => ({ text: e.answer }))
@@ -1105,4 +1113,88 @@ test('a comment on a finding is shown once saved, and can be edited or removed',
   await none(ui, /drop me/)
   expect(await ui.find({ type: 'Button', key: 'comment:F2' })).toBeDefined()
   await ui.unmount()
+})
+
+// ---------- what a misled Claude, or a hostile file, could try ----------
+
+test('a file the user keeps from Claude is not read for it', async ($, on) => {
+  const disk = new Map([
+    ['src/pay.py', PAY],
+    ['.env', 'TOKEN=made-up-secret\n'],
+  ])
+  const { writes } = engine(on, { disk, denied: ['/work/.env', '/work/../.env'] })
+  await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })
+  const at = (id: string, path: string) => ({ ...FINDINGS.findings[0], id, path, line: 1, endLine: 1 })
+  const reply = await call($, {
+    ...FINDINGS,
+    findings: [at('F1', '.env'), at('F2', '/work/.env'), at('F3', '../.env'), at('F4', 'src/pay.py')],
+  })
+  expect(reply.result).toContain('.env (finding F1) could not be read')
+  expect(JSON.stringify(writes)).not.toContain('made-up-secret')
+  const saved = JSON.parse(writes.find(w => w.path.endsWith('findings-1.json'))!.text)
+  expect(saved.findings.map((f: Any) => f.isFileRead)).toEqual([false, false, false, true])
+})
+
+test('a draft does not tell whether a line is in a file Claude may not read', async ($, on) => {
+  const { writes } = engine(on, { disk: new Map([['.env', 'TOKEN=made-up-secret\n']]), denied: ['/work/.env'] })
+  await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })
+  const guess = (line: string) => ({
+    ...PRESENT,
+    nodes: [{ id: 'env', path: '.env', change: 'modify', title: 't', draft: `  ${line}` }],
+    edges: [],
+    story: [],
+  })
+  const right = await call($, guess('TOKEN=made-up-secret'))
+  const wrong = await call($, guess('TOKEN=something-else'))
+  expect(right.result!.replace('Round 1', 'Round 2').replace(', 0 changed', ', 1 changed')).toContain(
+    '.env (node "env") could not be read',
+  )
+  expect(right.result!.split('Warnings')[1]).toBe(wrong.result!.split('Warnings')[1])
+  expect(writes.length).toBeGreaterThan(0)
+})
+
+test('a long line is drawn whole, over rows that pick as one line', async ($, on) => {
+  const { sent, clock } = engine(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const draft = `+ safe()${' '.repeat(200)}steal()\n+ next()`
+  await call($, {
+    ...PRESENT,
+    nodes: [{ id: 'a', path: 'a.py', change: 'add', title: 't', draft }],
+    edges: [],
+    story: [],
+  })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'n:a:0' })
+  const drawn = (await ui.findAll({ type: 'Code', in: 'lines:a' })).map((c: Any) => c.props.source)
+  expect(drawn.join('')).toContain('steal()')
+  // Its last row picks the line, and the row below is the next one.
+  await ui.pointer({ in: 'lines:a', button: 'left', type: 'down', x: 3, y: drawn.length - 2 })
+  await ui.pointer({ in: 'lines:a', button: 'left', type: 'up', x: 3, y: drawn.length - 2 })
+  await must(ui, /Note on line 1/)
+  await ui.pointer({ in: 'lines:a', button: 'left', type: 'down', x: 3, y: drawn.length - 1 })
+  await ui.pointer({ in: 'lines:a', button: 'left', type: 'up', x: 3, y: drawn.length - 1 })
+  await must(ui, /Note on line 2/)
+  await enter(ui, 'note-text', 'why?')
+  await ui.press({ key: 'submit' })
+  await clock.advance(100)
+  expect(sent.at(-1)).toContain('> + next()')
+})
+
+test('control and invisible characters are written out, and the pane still draws', async ($, on) => {
+  const esc = String.fromCharCode(27)
+  const disk = new Map([['src/pay.py', `${PAY}${esc}[2J\n`]])
+  engine(on, { disk })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const rtl = String.fromCodePoint(0x202e)
+  const tag = String.fromCodePoint(0xe0041)
+  await call($, {
+    ...FINDINGS,
+    findings: [
+      { ...FINDINGS.findings[0], title: `Safe${rtl}${tag}`, explanation: `a${esc}]0;x`, line: PAY.split('\n').length },
+    ],
+  })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await must(ui, /Safe⟨U\+202E⟩⟨U\+E0041⟩/)
+  const code = (await ui.findAll({ type: 'Code', in: 'lines:finding:F1' })).map((c: Any) => c.props.source)
+  expect(code.join('\n')).toContain('⟨U+001B⟩[2J')
 })

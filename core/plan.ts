@@ -1,4 +1,5 @@
 /** The plan's logic: reading what the agent sends, merging rounds, placing draft lines in files. */
+import { atMost, checkIds, InputError, LIMITS } from './input'
 import type {
   Change,
   Chapter,
@@ -116,6 +117,8 @@ export function toClarify(input: Loose, n: number): { clarify: Clarify; agreed: 
     options: arr(p.options).map(o => ({ label: str(o.label), implication: strOrNull(o.implication) })),
     recommendation: strOrNull(p.recommendation),
   }))
+  atMost(LIMITS.points, 'points', points)
+  checkIds('point', points)
   const agreed = arr(input.agreed).map(d => ({ id: str(d.id), decision: str(d.decision) }))
   return {
     clarify: { n, title: str(input.title, 'Plan'), context: str(input.context), points },
@@ -127,11 +130,36 @@ function byId<T extends { id: string }>(list: T[]): Map<string, T> {
   return new Map(list.map(x => [x.id, x]))
 }
 
+/** Refuses a round too large to draw, or with a line too long to read. */
+function checkSize(round: Round): Round {
+  atMost(LIMITS.nodes, 'nodes', round.nodes)
+  atMost(LIMITS.edges, 'edges', round.edges)
+  atMost(LIMITS.diagrams, 'diagrams', round.diagrams)
+  for (const d of round.diagrams) {
+    atMost(LIMITS.diagramNodes, `nodes in diagram "${d.id}"`, d.nodes)
+    atMost(LIMITS.diagramEdges, `edges in diagram "${d.id}"`, d.edges)
+  }
+  for (const n of round.nodes) {
+    const lines = draftLines(n)
+    atMost(LIMITS.draftLines, `lines in the draft of node "${n.id}"`, lines)
+    const long = lines.findIndex(l => l.length > LIMITS.lineLength)
+    if (long >= 0) {
+      throw new InputError(
+        `Line ${long + 1} of the draft of node "${n.id}" is longer than ${LIMITS.lineLength} characters: shorten it or break it up.`,
+      )
+    }
+  }
+  return round
+}
+
 /** Merges a `present` call into the plan's rounds: a full round or a patch over the last. */
 export function applyPresent(prev: Round | undefined, input: Loose): Round {
   const isPatch = str(input.mode) === 'patch' && prev !== undefined
   const nodes = arr(input.nodes).map(toNode)
   const diagrams = arr(input.diagrams).map(toDiagram)
+  checkIds('node', nodes)
+  checkIds('diagram', diagrams)
+  for (const d of diagrams) checkIds('diagram node', d.nodes)
   const story = arr(input.story).map(toChapter)
   const removed = new Set(strs(input.removed))
   const responses: NoteResponse[] = arr(input.noteResponses).map(r => {
@@ -146,7 +174,7 @@ export function applyPresent(prev: Round | undefined, input: Loose): Round {
 
   if (!isPatch) {
     const changedIds = prev ? changedBetween(prev, nodes, diagrams) : []
-    return {
+    return checkSize({
       n,
       title: str(input.title, prev?.title ?? 'Plan'),
       summary: str(input.summary),
@@ -158,7 +186,7 @@ export function applyPresent(prev: Round | undefined, input: Loose): Round {
       responses,
       changedIds,
       quickFixes: arr(input.quickFixes).map(toQuickFix),
-    }
+    })
   }
 
   const merge = <T extends { id: string }>(old: T[], next: T[]): T[] => {
@@ -171,7 +199,7 @@ export function applyPresent(prev: Round | undefined, input: Loose): Round {
   const mergedDiagrams = merge(prev.diagrams, diagrams)
   const edges = Array.isArray(input.edges) ? arr(input.edges).map(toEdge) : prev.edges
 
-  return {
+  return checkSize({
     n,
     title: str(input.title, prev.title),
     summary: str(input.summary) || prev.summary,
@@ -185,7 +213,7 @@ export function applyPresent(prev: Round | undefined, input: Loose): Round {
     quickFixes: Array.isArray(input.quickFixes)
       ? arr(input.quickFixes).map(toQuickFix)
       : (prev.quickFixes ?? []).filter(q => !removed.has(q.finding)),
-  }
+  })
 }
 
 /**
@@ -255,6 +283,7 @@ export function toReview(input: Loose, prev: Review | null): Review {
       isFileRead: false,
     }
   })
+  checkIds('finding', incoming)
   // A reply-only call keeps the findings it does not repeat.
   const byNew = new Map(incoming.map(f => [f.id, f]))
   const kept = (prev?.findings ?? []).map(f => byNew.get(f.id) ?? { ...f, reply: replies.get(f.id) ?? f.reply })
@@ -269,6 +298,8 @@ export function toReview(input: Loose, prev: Review | null): Review {
         reason: str(f.reason),
       }))
     : (prev?.filtered ?? [])
+  checkIds('filtered candidate', filtered)
+  atMost(LIMITS.findings, 'findings', [...findings, ...filtered])
   return {
     n: (prev?.n ?? 0) + 1,
     title: str(input.title, prev?.title ?? 'Review'),
@@ -281,6 +312,33 @@ export function toReview(input: Loose, prev: Review | null): Review {
   }
 }
 
+/** What a decision on a finding is about. Not `reply`, which answers the user, nor what the core read from the file. */
+const substanceOf = (f: Finding) =>
+  JSON.stringify([
+    f.title,
+    f.severity,
+    f.path,
+    f.line,
+    f.endLine,
+    f.explanation,
+    f.scenario,
+    f.options,
+    f.recommendation,
+  ])
+
+/** The findings of `next` that say something else than they did: a decision on one was on another finding. */
+export function rewrittenFindings(prev: Review | null, next: Review): Set<string> {
+  const old = new Map((prev?.findings ?? []).map(f => [f.id, substanceOf(f)]))
+  return new Set(next.findings.filter(f => old.has(f.id) && old.get(f.id) !== substanceOf(f)).map(f => f.id))
+}
+
+/** Characters of a line of code shown: the rest of a minified file's is counted, not drawn. */
+const EXCERPT_WIDTH = 500
+const excerptLine = (text: string) =>
+  text.length <= EXCERPT_WIDTH
+    ? text
+    : `${text.slice(0, EXCERPT_WIDTH)}… (${text.length - EXCERPT_WIDTH} more characters)`
+
 /** The code of a finding, with two lines around it; at most 24 lines. */
 export function excerptOf(fileText: string, line: number, endLine: number): ExcerptLine[] {
   const all = fileText.replace(/\r\n?/g, '\n').split('\n')
@@ -288,7 +346,7 @@ export function excerptOf(fileText: string, line: number, endLine: number): Exce
   const from = Math.max(1, line - 2)
   const to = Math.min(all.length, Math.max(line, endLine) + 2, from + 23)
   const out: ExcerptLine[] = []
-  for (let n = from; n <= to; n++) out.push({ n, text: (all[n - 1] ?? '').replace(/\t/g, '    ') })
+  for (let n = from; n <= to; n++) out.push({ n, text: excerptLine((all[n - 1] ?? '').replace(/\t/g, '    ')) })
   return out
 }
 
@@ -420,7 +478,7 @@ export type LineKind = 'add' | 'remove' | 'context' | 'elided' | 'plain' | 'hunk
 /** `@@ 300`, `@@ 300 @@ label`, `@@ line 300` or `@@ -300,4 +300,6 @@`: a hunk starting at line 300 of the file. */
 const HUNK = /^@@\s*(?:line\s*|L|-)?(\d+)(?:,\d+)?(?:\s*\+\d+(?:,\d+)?)?(?:\s*@@)?\s*(.*)$/i
 
-const ELISION = /^\s*(\/\/|#|--|\/\*)?\s*(\.\.\.|…)\s*(\*\/)?\s*$/
+const ELISION = /^\s*(?:(?:\/\/|#|--|\/\*)\s*)?(?:\.\.\.|…)\s*(?:\*\/\s*)?$/
 
 export function parseLine(raw: string): { kind: LineKind; text: string; at?: number } {
   const hunk = HUNK.exec(raw)
@@ -461,13 +519,28 @@ export function locateLines(node: DraftNode, fileText: string | null): (FileLine
     })
   }
   const file = fileText === null ? null : fileText.replace(/\r\n?/g, '\n').split('\n')
+  /** Where each line of the file appears, in order. */
+  const places = new Map<string, number[]>()
+  file?.forEach((line, i) => {
+    const at = places.get(line.trim())
+    if (at) at.push(i + 1)
+    else places.set(line.trim(), [i + 1])
+  })
   const same = (i: number, text: string) =>
     file !== null && i >= 1 && i <= file.length && file[i - 1]!.trim() === text.trim()
   const find = (text: string, from: number) => {
-    if (file === null || isCommon(text)) return null
-    for (let i = Math.max(1, from); i <= file.length; i++) if (same(i, text)) return i
-    for (let i = 1; i < from && i <= file.length; i++) if (same(i, text)) return i
-    return null
+    if (isCommon(text)) return null
+    const at = places.get(text.trim())
+    if (!at) return null
+    // The first at `from` or below, by halves; else the first of all.
+    let lo = 0
+    let hi = at.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (at[mid]! < from) lo = mid + 1
+      else hi = mid
+    }
+    return at[lo] ?? at[0]!
   }
   let pos: number | null = null
   let searchFrom = 1

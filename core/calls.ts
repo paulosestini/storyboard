@@ -2,7 +2,16 @@
 import type { ToolName } from './agent'
 import { ensureIds, lastRound, persistNow, withExcerpts, withFileLines } from './board'
 import type { Host } from './host'
-import { applyPresent, boardSlug, toClarify, toReview, uncoveredFindings, unplacedLines } from './plan'
+import { cleanInput, InputError } from './input'
+import {
+  applyPresent,
+  boardSlug,
+  rewrittenFindings,
+  toClarify,
+  toReview,
+  uncoveredFindings,
+  unplacedLines,
+} from './plan'
 import { save } from './storage'
 import type { Plan, Round, Verdict } from './types'
 import { isApprovedPhase, isFinished } from './util'
@@ -64,7 +73,7 @@ async function clarify(host: Host, input: ToolInput): Promise<ToolReply> {
 }
 
 async function findings(host: Host, input: ToolInput): Promise<ToolReply> {
-  const { state } = host
+  const { state, agent } = host
   const plan = await state.plan.get()
   if (plan.rounds.length > 0 || isFinished(plan.phase)) {
     return {
@@ -81,7 +90,7 @@ async function findings(host: Host, input: ToolInput): Promise<ToolReply> {
   for (const f of review.findings) {
     if (!f.isFileRead)
       warnings.push(
-        `${f.path || '(no path)'} (finding ${f.id}) could not be read: give paths relative to the project root`,
+        `${f.path || '(no path)'} (finding ${f.id}) could not be read: give paths relative to the project root, of files you may read`,
       )
     else if (f.line > 0 && f.excerpt.length === 0)
       warnings.push(`finding ${f.id}: line ${f.line} is past the end of ${f.path}`)
@@ -98,13 +107,30 @@ async function findings(host: Host, input: ToolInput): Promise<ToolReply> {
     review,
   }
   await state.plan.update(() => next)
-  // A discussed finding is decided again, now with the agent's answer.
+  const rewritten = rewrittenFindings(plan.review, review)
+  const before = await state.triage.get()
+  const undone = review.findings.filter(f => {
+    const decision = before[f.id]?.decision
+    return rewritten.has(f.id) && decision && decision !== 'discuss'
+  })
   await state.triage.update(all => {
     const out = { ...all }
-    for (const f of review.findings)
-      if (out[f.id]?.decision === 'discuss' && f.reply) out[f.id] = { ...out[f.id]!, decision: null }
+    for (const f of review.findings) {
+      const t = out[f.id]
+      if (!t) continue
+      const isRewritten = rewritten.has(f.id)
+      // A discussed finding is decided again, now with the agent's answer.
+      if (t.decision === 'discuss' && f.reply) {
+        out[f.id] = { ...t, decision: null, quote: isRewritten ? null : t.quote }
+      }
+      // What the user decided and said was about the finding as it was.
+      else if (isRewritten) delete out[f.id]
+    }
     return out
   })
+  if (undone.length > 0) {
+    host.notify(`${agent.name} changed ${undone.map(f => f.id).join(', ')}: your decision there was cleared.`)
+  }
   await state.agents.update(() => [])
   const firstReply = review.findings.find(
     f => f.reply && (plan.review?.findings.find(o => o.id === f.id)?.reply ?? null) !== f.reply,
@@ -165,7 +191,7 @@ async function roundWarnings(host: Host, plan: Plan, round: Round): Promise<stri
     if (node.change === 'add') continue
     if (node.isFileRead === false) {
       warnings.push(
-        `${node.path} (node "${node.id}") could not be read: give paths relative to the project root, and mark new files change "add"`,
+        `${node.path} (node "${node.id}") could not be read: give paths relative to the project root, of files you may read, and mark new files change "add"`,
       )
       continue
     }
@@ -242,8 +268,8 @@ export const failedCall = (name: ToolName): ToolReply => ({
 
 export async function callTool(host: Host, name: ToolName, input: ToolInput): Promise<ToolReply> {
   try {
-    return await HANDLERS[name](host, input)
-  } catch {
-    return failedCall(name)
+    return await HANDLERS[name](host, cleanInput(input))
+  } catch (error) {
+    return error instanceof InputError ? { deny: error.message } : failedCall(name)
   }
 }

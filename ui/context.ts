@@ -30,7 +30,7 @@ export type Actions = {
   /** Asks for confirmation; `approveConfirmed` does it. */
   approve: () => void
   /** `withNotes`: the round's unsent notes go with the approval instead of being dropped. */
-  approveConfirmed: (withNotes?: boolean) => void
+  approveConfirmed: (round: number, withNotes?: boolean) => void
   cancelApprove: () => void
   /** Opens a storyboard of the session's list: the current one, or an earlier one read-only. */
   openBoard: (seq: number) => void

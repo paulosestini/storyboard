@@ -215,7 +215,7 @@ export function controller(
     // The round: feedback or approval.
     submitFeedback: () => decide.submitFeedback(typedNote),
     approve: () => void setView({ confirmApprove: true }),
-    approveConfirmed: (withNotes = false) => decide.approve(withNotes, typedNote),
+    approveConfirmed: (round, withNotes = false) => decide.approve(round, withNotes, typedNote),
     cancelApprove: () => void setView({ confirmApprove: false }),
 
     // Findings.

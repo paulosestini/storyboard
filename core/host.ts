@@ -44,7 +44,13 @@ export type Host = {
   agent: AgentProfile
   state: { [K in keyof CoreState]: Slot<CoreState[K]> }
   files: {
-    /** The text of a file, its path absolute or relative to the project; null when it cannot be read. */
+    /**
+     * A file of the user's that the agent named, its path absolute or relative to the project.
+     * The agent gets to see parts of it, so this must answer null for a file the agent itself
+     * may not read without asking, as it does for one that cannot be read.
+     */
+    readForAgent(path: string): Promise<string | null>
+    /** A file under `storageRoot`; null when it cannot be read. */
     read(path: string): Promise<string | null>
     write(path: string, text: string): Promise<void>
     exists(path: string): Promise<boolean>

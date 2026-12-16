@@ -11,6 +11,7 @@ import { type Ctx, SEVERITY_LABEL, severityColor } from '../context'
 import type { DecisionPickerProps, LinePickerProps, LineRow, Tone } from '../elements'
 import { field } from '../fields'
 import { shownFindings } from '../view'
+import { wrapRows } from '../rows'
 import { Hints, ICON, LinkRow, Section } from './kit'
 
 const DECISION_TONE: Record<TriageDecision, Tone> = {
@@ -281,7 +282,8 @@ function Card(ctx: Ctx, f: Finding, index: number, total: number, locked: boolea
     flagColor: '',
   }))
   const lines: LinePickerProps = {
-    rows,
+    // The card's border and padding take 4 columns.
+    rows: wrapRows(rows, ctx.columns - 4 - gutter),
     gutter,
     language: null,
     path: f.path,
