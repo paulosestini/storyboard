@@ -69,22 +69,28 @@ export function LinkRow(
     linkBold?: boolean
     linkDim?: boolean
     rest?: unknown
+    /** Shown after the name whatever the width. */
+    marks?: unknown
+    /** Exactly one line: a name too long for it is cut, and `rest` gets the room left. */
+    isOneLine?: boolean
   },
 ) {
   const { Box, Text, Button } = ctx.ui
   return (
     <Button key={o.key} plain label={o.label} onPress={o.onPress}>
       <Box flexDirection="row">
-        {o.lead}
+        {o.isOneLine ? <Box flexShrink={0}>{o.lead}</Box> : o.lead}
         <Text
           color={o.linkColor}
           bold={o.linkBold}
           dimColor={o.linkDim}
+          wrap={o.isOneLine ? 'truncate-end' : undefined}
           hover={{ scope: o.scope, underline: true, dimColor: false }}
         >
           {o.link}
         </Text>
-        <Box flexGrow={1} flexShrink={1}>
+        {o.marks ? <Box flexShrink={0}>{o.marks}</Box> : ''}
+        <Box flexGrow={1} flexShrink={1} width={o.isOneLine ? 0 : undefined}>
           <Text wrap="truncate-end">{o.rest ?? ''}</Text>
         </Box>
       </Box>

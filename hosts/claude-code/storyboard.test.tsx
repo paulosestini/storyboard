@@ -1198,3 +1198,44 @@ test('control and invisible characters are written out, and the pane still draws
   const code = (await ui.findAll({ type: 'Code', in: 'lines:finding:F1' })).map((c: Any) => c.props.source)
   expect(code.join('\n')).toContain('⟨U+001B⟩[2J')
 })
+
+/** The innermost Box drawn around exactly `text`. */
+function boxAround(tree: Any, text: string): Any {
+  const textOf = (n: Any): string => (typeof n === 'string' ? n : (n?.children ?? []).map(textOf).join(''))
+  for (const child of Array.isArray(tree) ? tree : (tree?.children ?? [])) {
+    const found = boxAround(child, text)
+    if (found) return found
+  }
+  return tree?.type === 'Box' && textOf(tree) === text ? tree : undefined
+}
+
+test('the files switch between the change map and the file tree', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call(PRESENT)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await must(ui, /arrows: change drives change/)
+  await none(ui, /^\s*domain\/$/)
+
+  await ui.press({ key: 'files:tree' })
+  await must(ui, /^\s*domain\/$/)
+  // The terminal keeps a column at the left of a pressable row for its bar. A folder's row
+  // leaves the same one, or the tree's lines break between folders and files.
+  expect(boxAround(await ui.drawn(), '  domain/')?.props?.paddingLeft).toBe(1)
+  // Only the description gives way when a row is too wide: a wrapped name breaks the tree's lines.
+  const row = await ui.find({ type: 'Button', key: 't:domain-user' })
+  const [lead, name, ...others] = row.children[0].children
+  expect(lead.props.flexShrink).toBe(0)
+  expect(name.props.wrap).toBe('truncate-end')
+  expect(others.at(-1).props).toMatchObject({ flexGrow: 1, flexShrink: 1, width: 0 })
+  await none(ui, /arrows: change drives change/)
+  await ui.press({ key: 't:domain-user' })
+  await must(ui, /drives/)
+
+  // Back in the story it is still the tree, until the map is asked for.
+  await ui.press({ key: 'back' })
+  await must(ui, /^\s*domain\/$/)
+  await ui.press({ key: 'files:map' })
+  await must(ui, /arrows: change drives change/)
+  await ui.unmount()
+})

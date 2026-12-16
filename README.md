@@ -47,7 +47,7 @@ Users of that marketplace then run `claude plugin install storyboard@<marketplac
 ### Plans
 
 1. `/storyboard <what you want to build, citing references>`: Claude reads the references and shows the points to clarify in the Storyboard pane. You pick options, write answers and press **Send answers**.
-2. Claude presents the solution as a story: chapters you step through, a map of which file changes drive which, per-file drafts and diagrams.
+2. Claude presents the solution as a story: chapters you step through, a map of which file changes drive which, per-file drafts and diagrams. **File tree** lists the same files by folder, to see where each one goes; **Change map** goes back.
 3. Click draft lines (drag or Shift-click for several) or diagram boxes and arrows to attach notes: a comment, a question, a change request, or a request to elaborate. Then **Submit**. Claude revises, replies to each note, and the next round opens on "What changed".
 4. **Approve** writes the approved plan, and Claude implements it. Notes not yet sent can go with the approval (**Approve with N notes**): Claude applies them as it implements, with no new round. Files are ticked off on the map as they are edited, and the pane shows when the implementation is done.
 
@@ -81,7 +81,7 @@ Each `/storyboard <request>` starts a new storyboard in the session (#1, #2, …
 
 The dock beside the transcript is at most 45% of the terminal wide (a Claude Code limit). For more room, press **⤢ Full window** in the pane header (or `f`), or run `/storyboard full`. Escape or **⤡ Dock** puts it back.
 
-The footer of each screen lists its keys: `p`/`n` for chapters and files, `b` back to the story, `s` drafts, `c` questions, `l` storyboards.
+The footer of each screen lists its keys: `p`/`n` for chapters and files, `t` to switch between the change map and the file tree, `b` back to the story, `s` drafts, `c` questions, `l` storyboards.
 
 ## Where it is saved
 

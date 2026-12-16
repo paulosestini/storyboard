@@ -24,7 +24,7 @@ const builtAtom = atom({ plugin: 'storyboard', key: 'built' } as const, [], { sh
 const visitedAtom = atom({ plugin: 'storyboard', key: 'visited' } as const, [], { shape: 'visited-1' })
 const agentsAtom = atom({ plugin: 'storyboard', key: 'agents' } as const, [], { shape: 'agents-1' })
 const boardsAtom = atom({ plugin: 'storyboard', key: 'boards' } as const, [], { shape: 'boards-1' })
-const viewAtom = atom({ plugin: 'storyboard', key: 'view' } as const, EMPTY_VIEW, { shape: 'view-3' })
+const viewAtom = atom({ plugin: 'storyboard', key: 'view' } as const, EMPTY_VIEW, { shape: 'view-4' })
 const viewingAtom = atom({ plugin: 'storyboard', key: 'viewing' } as const, null, { shape: 'viewing-1' })
 
 /** A slot over an atom's read and update. */

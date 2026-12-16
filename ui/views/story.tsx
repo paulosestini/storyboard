@@ -1,9 +1,9 @@
 import { chaptersOf, labelOf } from '../../core/plan'
 import type { Ctx } from '../context'
 import { ActionBar, Hints, Section } from './kit'
-import { ChangeMap } from './map'
+import { FilesSection } from './map'
 
-/** The story: one chapter at a time, with the map lighting up what the chapter is about. */
+/** The story: one chapter at a time, with the files lighting up what the chapter is about. */
 export function Story(ctx: Ctx) {
   const { Box, Text, Button, Markdown } = ctx.ui
   const { round, act } = ctx
@@ -77,9 +77,13 @@ export function Story(ctx: Ctx) {
         )}
       </Box>
 
-      {ChangeMap(ctx, chapter.focus)}
+      {FilesSection(ctx, chapter.focus)}
       {ActionBar(ctx)}
-      {Hints(ctx, ['p/n chapters', 'click a file to open its draft'])}
+      {Hints(ctx, [
+        'p/n chapters',
+        round.nodes.length > 0 ? `t ${ctx.view.filesAs === 'tree' ? 'change map' : 'file tree'}` : '',
+        'click a file to open its draft',
+      ])}
     </Box>
   )
 }

@@ -5,10 +5,15 @@ import type { Finding, NoteKind, Plan, Review, Saved, Severity, Triage } from '.
 
 export type Screen = 'clarify' | 'findings' | 'story' | 'node' | 'diagram' | 'list'
 
+/** How the story lists the files: by what drives what, or by folder. */
+export type FilesAs = 'map' | 'tree'
+
 /** What is on screen and half typed: never part of the plan. */
 export type View = {
   screen: Screen
   chapter: number
+  /** Kept for the whole storyboard: a new round does not reset it. */
+  filesAs: FilesAs
   /** The node or diagram open in the detail screens. */
   target: string | null
   selFrom: number | null
@@ -48,6 +53,7 @@ export type UiState = {
 export const EMPTY_VIEW: View = {
   screen: 'story',
   chapter: 0,
+  filesAs: 'map',
   target: null,
   selFrom: null,
   selTo: null,

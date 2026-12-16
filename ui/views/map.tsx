@@ -1,12 +1,21 @@
-import { mapRows } from '../../core/plan'
+import { type MapRow, mapRows } from '../../core/plan'
+import type { DraftNode } from '../../core/types'
 import { type Ctx, notesOnNode } from '../context'
+import { type TreeRow, treeRows } from '../tree'
+import type { FilesAs } from '../view'
 import { Badge, ICON, LinkRow, Section } from './kit'
 
-/** The change map: diagrams, then files as a tree of "this changes because of that". */
-export function ChangeMap(ctx: Ctx, focus: string[]) {
+const VIEWS: { id: FilesAs; label: string }[] = [
+  { id: 'map', label: 'Change map' },
+  { id: 'tree', label: 'File tree' },
+]
+
+/** The plan's files, after its diagrams: as a map of "this changes because of that", or by folder. */
+export function FilesSection(ctx: Ctx, focus: string[]) {
   const { Box, Text } = ctx.ui
   const round = ctx.round
   if (!round) return null
+  const isTree = ctx.view.filesAs === 'tree'
   const isFocused = (id: string) => focus.includes(id)
   const changed = new Set(round.changedIds)
   const meta = `${round.nodes.length} file${round.nodes.length === 1 ? '' : 's'}${round.diagrams.length ? ` · ${round.diagrams.length} diagram${round.diagrams.length === 1 ? '' : 's'}` : ''}`
@@ -31,11 +40,66 @@ export function ChangeMap(ctx: Ctx, focus: string[]) {
     </Text>
   )
 
+  const lead = (n: DraftNode, prefix: string, seeAbove = false) => (
+    <Text>
+      <Text color={ctx.theme.accent}>{isFocused(n.id) ? `${ICON.focus} ` : '  '}</Text>
+      <Text dimColor>{prefix}</Text>
+      {seeAbove ? <Text dimColor>↳ </Text> : <Text>{Badge(ctx, n.change)} </Text>}
+    </Text>
+  )
+
+  /** What follows a file's name and marks in both views: what it fixes, then `text`. */
+  const details = (n: DraftNode, text: string) => (
+    <Text>
+      {(n.fixes ?? []).length > 0 ? <Text color={ctx.theme.success}> fixes {n.fixes.join(' ')}</Text> : ''}
+      <Text dimColor> · {text}</Text>
+    </Text>
+  )
+
+  const mapRow = ({ node: n, prefix, edgeLabel, seeAbove }: MapRow, i: number) =>
+    // Both rows of a file listed twice light together: one scope per file.
+    LinkRow(ctx, {
+      key: `n:${n.id}:${i}`,
+      label: n.path,
+      scope: `file:${n.id}`,
+      onPress: () => ctx.act.openNode(n.id),
+      lead: lead(n, prefix, seeAbove),
+      link: n.path,
+      linkBold: isFocused(n.id),
+      linkDim: seeAbove,
+      marks: seeAbove ? undefined : marks(n.id, notesOnNode(ctx, n.id).length),
+      isOneLine: true,
+      rest: seeAbove ? <Text dimColor> (see above)</Text> : details(n, edgeLabel ?? n.title),
+    })
+
+  const treeRow = ({ node: n, prefix, name }: TreeRow) =>
+    n ? (
+      LinkRow(ctx, {
+        key: `t:${n.id}`,
+        label: n.path,
+        scope: `file:${n.id}`,
+        onPress: () => ctx.act.openNode(n.id),
+        lead: lead(n, prefix),
+        link: name,
+        linkBold: isFocused(n.id),
+        marks: marks(n.id, notesOnNode(ctx, n.id).length),
+        isOneLine: true,
+        rest: details(n, n.title),
+      })
+    ) : (
+      // A pressable row starts one column in, after the place of its pointer bar: so does this one.
+      <Box paddingLeft={1}>
+        <Text dimColor wrap="truncate-end">{`  ${prefix}${name}/`}</Text>
+      </Box>
+    )
+
   return (
     <Box flexDirection="column">
-      {Section(ctx, 'Change map', meta)}
+      {Section(ctx, 'Files', meta)}
+      {round.nodes.length > 0 && ViewPicker(ctx)}
       <Text dimColor wrap="truncate-end">
-        {ICON.focus} in this chapter · arrows: change drives change · {ICON.note} notes · {ICON.viewed} viewed
+        {ICON.focus} in this chapter{isTree ? '' : ' · arrows: change drives change'} · {ICON.note} notes ·{' '}
+        {ICON.viewed} viewed
       </Text>
 
       {round.diagrams.map(d =>
@@ -47,45 +111,13 @@ export function ChangeMap(ctx: Ctx, focus: string[]) {
           lead: <Text color={ctx.theme.accent}>{isFocused(d.id) ? `${ICON.focus} ` : '  '}◆ </Text>,
           link: d.title,
           linkBold: isFocused(d.id),
-          rest: (
-            <Text>
-              <Text dimColor> diagram</Text>
-              {marks(d.id, 0)}
-            </Text>
-          ),
+          marks: marks(d.id, 0),
+          isOneLine: true,
+          rest: <Text dimColor> diagram</Text>,
         }),
       )}
 
-      {mapRows(round).map((row, i) => {
-        const n = row.node
-        const isOn = isFocused(n.id)
-        // Both rows of a file listed twice light together: one scope per file.
-        return LinkRow(ctx, {
-          key: `n:${n.id}:${i}`,
-          label: n.path,
-          scope: `file:${n.id}`,
-          onPress: () => ctx.act.openNode(n.id),
-          lead: (
-            <Text>
-              <Text color={ctx.theme.accent}>{isOn ? `${ICON.focus} ` : '  '}</Text>
-              <Text dimColor>{row.prefix}</Text>
-              {row.seeAbove ? <Text dimColor>↳ </Text> : <Text>{Badge(ctx, n.change)} </Text>}
-            </Text>
-          ),
-          link: n.path,
-          linkBold: isOn,
-          linkDim: row.seeAbove,
-          rest: row.seeAbove ? (
-            <Text dimColor> (see above)</Text>
-          ) : (
-            <Text>
-              {(n.fixes ?? []).length > 0 ? <Text color={ctx.theme.success}> fixes {n.fixes.join(' ')}</Text> : ''}
-              {marks(n.id, notesOnNode(ctx, n.id).length)}
-              <Text dimColor> · {row.edgeLabel ?? n.title}</Text>
-            </Text>
-          ),
-        })
-      })}
+      {isTree ? treeRows(round.nodes).map(treeRow) : mapRows(round).map(mapRow)}
 
       {(round.quickFixes ?? []).length > 0 && Section(ctx, 'Quick fixes', `${round.quickFixes.length} · no draft`)}
       {(round.quickFixes ?? []).map(q => (
@@ -98,6 +130,25 @@ export function ChangeMap(ctx: Ctx, focus: string[]) {
           <Text dimColor> · {q.description}</Text>
         </Text>
       ))}
+    </Box>
+  )
+}
+
+/** The two views of the files as radio chips. The key is on the one that is off, so it always switches. */
+function ViewPicker(ctx: Ctx) {
+  const { Box, Text, Button } = ctx.ui
+  return (
+    <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+      {VIEWS.map(({ id, label }) => {
+        const isOn = id === ctx.view.filesAs
+        return (
+          <Button key={`files:${id}`} plain hotkey={isOn ? undefined : 't'} onPress={() => ctx.act.showFilesAs(id)}>
+            <Text color={isOn ? ctx.theme.accent : undefined} bold={isOn} dimColor={!isOn}>
+              {isOn ? '◉' : '○'} {label}
+            </Text>
+          </Button>
+        )
+      })}
     </Box>
   )
 }

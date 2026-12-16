@@ -33,6 +33,7 @@ const CLEAR_NOTE: Partial<View> = {
 const VIEW_ONLY = new Set<keyof Actions>([
   'go',
   'setChapter',
+  'showFilesAs',
   'openNode',
   'openDiagram',
   'openBoard',
@@ -56,23 +57,25 @@ export async function onBoardEvent(ui: UiState, rt: UiRuntime, event: BoardEvent
   if (event.kind === 'feedback') return void (await setView({ ...CLEAR_NOTE, generalText: '', composeGeneral: false }))
   if (event.kind === 'approved') return void (await setView({ ...CLEAR_NOTE, screen: 'story' }))
   await ui.viewing.update(() => null)
+  // With an earlier board open, the current one's view is the parked one.
+  const parked = rt.parkedView
+  rt.parkedView = null
   switch (event.kind) {
     case 'started':
-      rt.parkedView = null
       await setView({ ...EMPTY_VIEW, screen: event.board === 'review' ? 'findings' : 'story' })
       return
     case 'loaded':
-      rt.parkedView = null
       await setView({ ...EMPTY_VIEW, screen: homeScreen(event.plan) })
       return
     case 'questions':
-      await setView({ screen: 'clarify' })
+      await setView({ ...parked, screen: 'clarify' })
       return
     case 'findings':
-      await setView({ screen: 'findings', finding: event.open })
+      await setView({ ...parked, screen: 'findings', finding: event.open })
       return
     case 'drafts':
-      await setView(EMPTY_VIEW)
+      // A new round starts over, but lists the files as the user last chose.
+      await ui.view.update(v => ({ ...EMPTY_VIEW, filesAs: (parked ?? v).filesAs }))
   }
 }
 
@@ -145,6 +148,7 @@ export function controller(
   const all: Actions = {
     go: screen => void setView({ screen, ...CLEAR_NOTE }),
     setChapter: chapter => void setView({ chapter }),
+    showFilesAs: filesAs => void setView({ filesAs }),
     openNode: id => void open('node', id),
     openDiagram: id => void open('diagram', id),
     openBoard: async seq => {
@@ -158,12 +162,18 @@ export function controller(
       await setView({ ...EMPTY_VIEW, screen: homeScreen(saved.plan) })
     },
     closeBoard: async () => {
-      const plan = await state.plan.get()
-      await ui.viewing.update(() => null)
-      // Back where the current board was; from the list, on its home screen, chapter and file kept.
-      const back = rt.parkedView ?? EMPTY_VIEW
-      await setView({ ...back, screen: back.screen === 'list' || back === EMPTY_VIEW ? homeScreen(plan) : back.screen })
+      // Taken before anything is awaited: what the agent sends meanwhile cannot clear it.
+      const parked = rt.parkedView
       rt.parkedView = null
+      const plan = await state.plan.get()
+      const wasEarlier = await isEarlierShown()
+      await ui.viewing.update(() => null)
+      // Back where the current board was; from the list, on its home screen, chapter and typed note kept.
+      // With no earlier board open, the view on screen is the current one's already.
+      await ui.view.update(v => {
+        const back = parked ?? (wasEarlier ? { ...EMPTY_VIEW, screen: 'list' as const } : v)
+        return { ...back, screen: back.screen === 'list' ? homeScreen(plan) : back.screen }
+      })
     },
     setFull: async full => {
       await setFull((await state.plan.get()).title, full)

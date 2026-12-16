@@ -71,8 +71,8 @@ async function pane(tool: 'clarify' | 'present' | 'findings', args: ToolInput) {
   const sb = storyboard(host, createRuntime())
   await sb.command(tool === 'findings' ? 'review' : 'Deactivate users')
   await sb.callTool(tool, args)
-  const act = controller(sb, host, ui, rt, async () => {}).actions(false)
-  return { ...memory, host, ui, sb, act }
+  const { actions } = controller(sb, host, ui, rt, async () => {})
+  return { ...memory, host, ui, sb, act: actions(false), readOnlyAct: actions(true) }
 }
 
 test('the last keys typed before Submit go with the note', async () => {
@@ -208,4 +208,94 @@ test('a send that failed can be tried again', async () => {
   host.state.visited = visited
   await sb.decide.submitFeedback(async () => 'again')
   expect(sent.length - before).toBe(1)
+})
+
+test('the file tree stays through a new round, and a new storyboard opens on the map', async () => {
+  const { act, sb, ui } = await pane('present', PRESENT)
+  expect((await ui.view.get()).filesAs).toBe('map')
+  act.showFilesAs('tree')
+  await settle()
+  await sb.callTool('present', { ...PRESENT, mode: 'patch' })
+  expect((await ui.view.get()).filesAs).toBe('tree')
+  await sb.command('Another change')
+  expect((await ui.view.get()).filesAs).toBe('map')
+})
+
+/** Leaves the current board on the file tree and its second chapter, with a note on the plan half typed. */
+const OWN = { filesAs: 'tree', chapter: 1, generalText: 'half typed', composeGeneral: true }
+async function useBoard(act: Awaited<ReturnType<typeof pane>>['act']) {
+  act.showFilesAs('tree')
+  act.setChapter(1)
+  act.toggleGeneralNote()
+  act.setGeneralText('half typed')
+  await settle()
+}
+
+/** Opens storyboard #1 from a later one: it starts on the map, with nothing typed. */
+async function openFirst({ act, ui }: Awaited<ReturnType<typeof pane>>) {
+  act.openBoard(1)
+  await settle()
+  expect(await ui.viewing.get()).not.toBe(null)
+  expect(await ui.view.get()).toMatchObject({ filesAs: 'map', chapter: 0, generalText: '' })
+}
+
+test('what arrives while an earlier storyboard is open finds the view of the current one', async () => {
+  const p = await pane('present', PRESENT)
+  const { act, sb, ui } = p
+  await sb.command('Another change')
+  await sb.callTool('present', { ...PRESENT, title: 'Another change' })
+  await useBoard(act)
+
+  await openFirst(p)
+  await sb.callTool('clarify', CLARIFY)
+  expect(await ui.view.get()).toMatchObject({ ...OWN, screen: 'clarify' })
+  // Back, pressed just as the questions arrived: there is nothing left to go back from.
+  act.closeBoard()
+  await settle()
+  expect(await ui.view.get()).toMatchObject({ ...OWN, screen: 'clarify' })
+
+  // A new round starts over, but for how the files are listed.
+  await openFirst(p)
+  await sb.callTool('present', { ...PRESENT, title: 'Another change' })
+  expect(await ui.view.get()).toMatchObject({ screen: 'story', filesAs: 'tree', chapter: 0, generalText: '' })
+})
+
+test('findings that arrive while an earlier storyboard is open find the view of the current one', async () => {
+  const p = await pane('present', PRESENT)
+  const { act, sb, ui } = p
+  await sb.command('review')
+  await sb.callTool('findings', FINDINGS)
+  await useBoard(act)
+
+  await openFirst(p)
+  await sb.callTool('findings', FINDINGS)
+  expect(await ui.view.get()).toMatchObject({ ...OWN, screen: 'findings' })
+  act.closeBoard()
+  await settle()
+  expect(await ui.view.get()).toMatchObject({ ...OWN, screen: 'findings' })
+})
+
+test('picking the current storyboard in the list keeps its chapter, typed note and file tree', async () => {
+  const { act, host, ui } = await pane('present', PRESENT)
+  await useBoard(act)
+  act.go('list')
+  await settle()
+  act.openBoard((await host.state.plan.get()).seq)
+  await settle()
+  expect(await ui.view.get()).toMatchObject({ ...OWN, screen: 'story' })
+})
+
+test('an earlier storyboard, read-only, can switch to the file tree, and the current one keeps its own view', async () => {
+  const p = await pane('present', PRESENT)
+  const { act, readOnlyAct, sb, ui } = p
+  await sb.command('Another change')
+  await sb.callTool('present', { ...PRESENT, title: 'Another change' })
+  await openFirst(p)
+  readOnlyAct.showFilesAs('tree')
+  await settle()
+  expect((await ui.view.get()).filesAs).toBe('tree')
+  act.closeBoard()
+  await settle()
+  expect(await ui.viewing.get()).toBe(null)
+  expect((await ui.view.get()).filesAs).toBe('map')
 })

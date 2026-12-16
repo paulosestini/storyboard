@@ -17,6 +17,8 @@ export type BoxProps = {
   flexWrap?: 'wrap'
   flexGrow?: number
   flexShrink?: number
+  /** In columns. 0 with `flexGrow`: only the room the others leave. */
+  width?: number
   justifyContent?: 'space-between'
   columnGap?: number
   marginTop?: number

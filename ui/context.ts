@@ -2,11 +2,13 @@
 import type { AgentProfile } from '../core/agent'
 import type { Answer, Board, Note, NoteKind, NoteTarget, Phase, Plan, Round, Severity, Triage } from '../core/types'
 import type { Elements, Theme, Tone } from './elements'
-import type { Screen, View } from './view'
+import type { FilesAs, Screen, View } from './view'
 
 export type Actions = {
   go: (screen: Screen) => void
   setChapter: (index: number) => void
+  /** Lists the story's files as the change map or as a file tree. */
+  showFilesAs: (filesAs: FilesAs) => void
   openNode: (id: string) => void
   openDiagram: (id: string) => void
   pickElement: (id: string | null) => void
