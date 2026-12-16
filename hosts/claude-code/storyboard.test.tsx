@@ -85,7 +85,13 @@ const PRESENT = {
 // The test kit's own types are generic over every surface.
 function engine(
   on: any,
-  opts: { disk?: Map<string, string>; sessionId?: string; surfaces?: string[]; denied?: string[] } = {},
+  opts: {
+    disk?: Map<string, string>
+    sessionId?: string
+    surfaces?: string[]
+    denied?: string[]
+    unreadable?: string[]
+  } = {},
 ) {
   const disk = opts.disk ?? new Map<string, string>()
   const sessionId = opts.sessionId ?? 'sess-1'
@@ -130,9 +136,20 @@ function engine(
     }
     return { value: [...names].map(name => ({ name, kind: 'dir', size: 0, mtimeMs: 0, isLink: false })) }
   })
-  on('fs.stat', () => ({ value: { kind: 'file', size: 1, mtimeMs: 1, isLink: false } }))
+  on('fs.stat', (_: unknown, e: { path: string }) => {
+    const key = [...disk.keys()].find(k => e.path === k || e.path.endsWith(`/${k}`))
+    if (opts.unreadable?.includes(key ?? '')) return { deny: `$.fs.stat(${e.path}) failed: EACCES` }
+    // Refused, not thrown: a hook that throws is skipped, and the plugin would get another error.
+    if (key === undefined) return { deny: `$.fs.stat(${e.path}) failed: ENOENT` }
+    return { value: { kind: 'file', size: disk.get(key)!.length, mtimeMs: 1, isLink: false } }
+  })
+  on('session.root', () => ({ value: '/work' }))
   // Project files are keyed by their relative path; the engine hands hooks absolute ones.
+  const reads: string[] = []
+  /** The commands that reached the engine. */
+  const ran: string[] = []
   on('fs.read', (_: unknown, e: { path: string }) => {
+    reads.push(e.path)
     const key = [...disk.keys()].find(k => e.path === k || e.path.endsWith(`/${k}`))
     if (key === undefined) throw new Error(`ENOENT: ${e.path}`)
     return { value: disk.get(key)! }
@@ -142,10 +159,13 @@ function engine(
   on('tool.check', (_: unknown, e: { tool: string; input: { file_path: string } }) => ({
     decision: e.tool === 'Read' && opts.denied?.includes(e.input.file_path) ? 'deny' : 'allow',
   }))
-  on('tool.call', () => ({ result: {} }))
+  on('tool.call', (_: unknown, e: { command?: string }) => {
+    ran.push(e.command ?? '')
+    return e.command?.includes('fail') ? { isError: true, result: 'exit 1' } : { result: {} }
+  })
   on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
   on('turn.complete', (_: unknown, e: { answer: string }) => ({ text: e.answer }))
-  return { sent, writes, clock, opens, disk, tools }
+  return { sent, writes, reads, ran, clock, opens, disk, tools }
 }
 
 // ---------- helpers ----------
@@ -214,7 +234,7 @@ test('clarify answers reach Claude', async ($, on) => {
 })
 
 test('a line note is sent, answered and approved; Claude implements from the conversation', async ($, on) => {
-  const { sent, writes, clock } = engine(on)
+  const { sent, writes, reads, ran, clock, disk } = engine(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call(PRESENT)
 
@@ -276,12 +296,110 @@ test('a line note is sent, answered and approved; Claude implements from the con
   await $.turn.complete({ reason: 'answer', answer: '', durationMs: 1, isAborted: false, turnId: 't-old' })
   await must(ui, /Claude is implementing/)
   await $.turn.start({ text: '', turnId: 't-impl' })
-  await call($, { tool: 'Write', file_path: '/proj/domain/user.py', content: '' })
-  await must(ui, /1 of \d planned files written so far/)
+  // Written by a script that then fails: nothing in the call names the file.
+  disk.set('domain/user.py', 'class User: ...')
+  await call($, { tool: 'Bash', command: 'python3 write_files.py && fail' })
+  await must(ui, /1 of 2 planned files done so far/)
+  // A file left alone is not read again.
+  const readSoFar = reads.length
+  await call($, { tool: 'Bash', command: 'ls' })
+  expect(reads).toHaveLength(readSoFar)
+  expect(ran).toEqual(['python3 write_files.py && fail', 'ls'])
   await $.turn.complete({ reason: 'answer', answer: 'Done.', durationMs: 1, isAborted: false, turnId: 't-impl' })
-  await must(ui, /Implemented · 1 of \d planned files written/)
-  await must(ui, /Not written: datasource\/user.py/)
+  await must(ui, /Partly implemented · 1 of 2 planned files done/)
+  await must(ui, /Not changed: datasource\/user.py/)
   expect(writes.at(-1)?.text).toContain('"phase": "implemented"')
+
+  // A later turn writes the rest: the board completes by itself.
+  await $.turn.start({ text: '', turnId: 't-rest' })
+  disk.set('datasource/user.py', 'def save_deactivation(user): ...')
+  await call($, { tool: 'Edit', file_path: '/work/datasource/user.py', old_string: 'a', new_string: 'b' })
+  await must(ui, /✓ Implemented · 2 of 2 planned files done/)
+  await none(ui, /Partly implemented|Not changed/)
+  await ui.unmount()
+})
+
+test('a check that fails leaves the command and its result alone', async ($, on) => {
+  const { ran, disk, clock } = engine(on)
+  let isBroken = false
+  on('state.set', { key: 'built' }, ($, e, next) => (isBroken ? { deny: 'no state' } : next(e)))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call(PRESENT)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'approve' })
+  await ui.press({ key: 'approve-yes' })
+  await clock.advance(100)
+  isBroken = true
+  await $.turn.start({ text: '', turnId: 't1' })
+  disk.set('domain/user.py', 'class User: ...')
+  expect(await call($, { tool: 'Bash', command: 'make' })).toMatchObject({ result: {} })
+  expect(ran).toEqual(['make'])
+  await must(ui, /0 of 2 planned files done so far/)
+  // The end of the turn looks again.
+  isBroken = false
+  await $.turn.complete({ reason: 'answer', answer: '', durationMs: 1, isAborted: false, turnId: 't1' })
+  await must(ui, /Partly implemented · 1 of 2 planned files done/)
+  await run($, 'a follow-up')
+  await ui.press({ key: 'boards' })
+  await must(ui, /partly implemented/)
+  await ui.unmount()
+})
+
+/** Approves the round shown, and starts the turn that implements it. */
+async function approved($: Any, ui: Any, clock: Any) {
+  await ui.press({ key: 'approve' })
+  await ui.press({ key: 'approve-yes' })
+  await clock.advance(100)
+  await $.turn.start({ text: '', turnId: 't1' })
+}
+
+test('files added and deleted as planned are ticked', async ($, on) => {
+  const { disk, clock } = engine(on, { disk: new Map([['old.py', 'y = 2']]) })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({
+    ...PRESENT,
+    nodes: [
+      { id: 'domain-user', path: 'new.py', change: 'add', title: 'a new file', draft: '+ x = 1' },
+      { id: 'ds-user', path: 'old.py', change: 'delete', title: 'not used any more', draft: '- y = 2' },
+    ],
+  })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await approved($, ui, clock)
+  await call($, { tool: 'Bash', command: 'ls' })
+  await must(ui, /0 of 2 planned files done so far/)
+  disk.delete('old.py')
+  await call($, { tool: 'Bash', command: 'rm old.py' })
+  await must(ui, /1 of 2 planned files done so far/)
+  disk.set('new.py', 'x = 1')
+  await call($, { tool: 'Bash', command: 'make new' })
+  await must(ui, /2 of 2 planned files done so far/)
+  await ui.unmount()
+})
+
+test('a file that cannot be read is not ticked, and the list says a board is partly implemented', async ($, on) => {
+  const unreadable: string[] = []
+  const { clock } = engine(on, {
+    disk: new Map([
+      ['domain/user.py', 'class User: ...'],
+      ['datasource/user.py', 'x = 1'],
+    ]),
+    unreadable,
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await run($, 'a first request')
+  await $.tool.call(PRESENT)
+  await run($, 'a second request')
+  await $.tool.call({ ...PRESENT, title: 'Second' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await approved($, ui, clock)
+  unreadable.push('domain/user.py', 'datasource/user.py')
+  await $.turn.complete({ reason: 'answer', answer: '', durationMs: 1, isAborted: false, turnId: 't1' })
+  await must(ui, /Partly implemented · 0 of 2 planned files done/)
+  // The current board's line in the list.
+  await ui.press({ key: 'boards' })
+  const line = (await ui.find({ type: 'Button', key: 'board:2' }))?.text
+  expect(line).toContain('partly implemented')
+  expect(line).not.toContain('✓')
   await ui.unmount()
 })
 
@@ -450,7 +568,7 @@ test('the pane stops waiting when Claude answers in the transcript', async ($, o
 })
 
 test('a follow-up storyboard knows the earlier one, and the earlier one opens read-only', async ($, on) => {
-  const { sent, writes, clock } = engine(on)
+  const { sent, writes, clock, disk } = engine(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
   // Storyboard #1: the protocol goes after the command returns; drafted, approved, implemented.
@@ -466,8 +584,12 @@ test('a follow-up storyboard knows the earlier one, and the earlier one opens re
   await ui.press({ key: 'approve' })
   await ui.press({ key: 'approve-yes' })
   await clock.advance(100)
+  for (const n of PRESENT.nodes) disk.set(n.path, 'written')
   await turn($, 't1')
-  await must(ui, /Implemented/)
+  await must(ui, /✓ Implemented/)
+  // The files' marks: done, and no longer whether they were viewed.
+  await must(ui, /✓ done/)
+  await none(ui, /✓ viewed/)
   // Once approved, the drafts take no more notes.
   await ui.press({ key: 'n:domain-user:0' })
   await pick(ui, 'domain-user', 2)

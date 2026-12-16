@@ -14,6 +14,7 @@ import {
   feedbackMessage,
 } from './messages'
 import { nextNoteId, recommendedOption } from './plan'
+import { startingPoint } from './progress'
 import { save } from './storage'
 import type { Finding, Note, NoteKind, NoteTarget, Plan, Triage } from './types'
 import { isLocked, plural } from './util'
@@ -159,7 +160,9 @@ export function decisions(host: Host, rt: Runtime) {
       const round = lastRound(plan)
       if (!round || isLocked(plan, false, 'review')) return
       if (round.n !== shown) return host.notify(`Round ${round.n} just arrived: look at it before approving.`)
-      const approved: Plan = { ...plan, phase: 'approved' }
+      // Before the agent is told to start: what its changes are measured against.
+      const { built, ...start } = await startingPoint(host, plan, round)
+      const approved: Plan = { ...plan, phase: 'approved', ...start }
       const triage = await state.triage.get()
       // With notes: they go with the approval, and stay listed as sent. Without: dropped.
       const notes = withNotes ? approvalNotes(round, await takePending(host, round.n, typedNote)) : ''
@@ -170,8 +173,9 @@ export function decisions(host: Host, rt: Runtime) {
         approvedPlanMarkdown(approved, round, triage) + (notes ? `\n${notes}\n` : ''),
       )
       await state.notes.update(all => all.filter(n => !(n.round === round.n && !n.isSent)))
+      rt.checkCount++
       await state.plan.update(() => approved)
-      await state.built.update(() => [])
+      await state.built.update(() => built)
       rt.watchedTurn = undefined
       await host.changed({ kind: 'approved' })
       await persistNow(host)

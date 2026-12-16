@@ -16,7 +16,7 @@ import { EMPTY_PLAN } from '../../core/plan'
 import type { Saved } from '../../core/types'
 import { EMPTY_VIEW, type UiState, type View } from '../../ui/view'
 
-const planAtom = atom({ plugin: 'storyboard', key: 'plan' } as const, EMPTY_PLAN, { shape: 'plan-3' })
+const planAtom = atom({ plugin: 'storyboard', key: 'plan' } as const, EMPTY_PLAN, { shape: 'plan-5' })
 const notesAtom = atom({ plugin: 'storyboard', key: 'notes' } as const, [], { shape: 'notes-1' })
 const answersAtom = atom({ plugin: 'storyboard', key: 'answers' } as const, {}, { shape: 'answers-1' })
 const triageAtom = atom({ plugin: 'storyboard', key: 'triage' } as const, {}, { shape: 'triage-1' })

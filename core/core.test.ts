@@ -92,11 +92,263 @@ test('a plan goes from request to implemented', async () => {
   expect(files.get('/boards/01-deactivate-users/approved-plan.md')).toContain('# Approved plan: Deactivate users')
 
   await sb.turnStarted('t1')
-  await sb.fileWritten('/project/user.py')
+  files.set('user.py', 'class User:\n    def deactivate(self): ...\n')
+  await sb.filesMayHaveChanged()
   await sb.turnEnded('t1', true)
   expect((await host.state.plan.get()).phase).toBe('implemented')
-  expect(notices.at(-1)).toContain('1 of 1 planned files written')
+  expect(notices.at(-1)).toContain('1 of 1 planned files done')
   expect(events.map(e => e.kind)).toEqual(['started', 'questions', 'drafts', 'feedback', 'drafts', 'approved'])
+})
+
+const THREE = {
+  ...PRESENT,
+  nodes: [
+    PRESENT.nodes[0],
+    { id: 'new', path: 'new.py', change: 'add', title: 'a new file', draft: '+ x = 1' },
+    { id: 'old', path: 'old.py', change: 'delete', title: 'not used any more', draft: '- y = 2' },
+  ],
+}
+
+/** A plan of three files (one changed, one added, one deleted), approved, with the agent's turn under way. */
+async function approvedThree() {
+  const memory = memoryHost(project().set('old.py', 'y = 2\n'))
+  const sb = start(memory.host)
+  await sb.command('Deactivate users')
+  await sb.callTool('present', THREE)
+  await sb.decide.approve(1, false, none)
+  await sb.turnStarted('t1')
+  const built = () => memory.host.state.built.get()
+  const isPartial = async () => (await memory.host.state.boards.get()).at(-1)?.isPartial
+  return { ...memory, sb, built, isPartial }
+}
+
+test('files are ticked off by what is on disk: changed, added and deleted', async () => {
+  const { sb, files, built } = await approvedThree()
+  const before = files.get('user.py')!
+  await sb.filesMayHaveChanged()
+  expect(await built()).toEqual([])
+
+  files.set('user.py', 'changed')
+  files.delete('old.py')
+  await sb.filesMayHaveChanged()
+  expect(await built()).toEqual(['user', 'old'])
+
+  // Undone (a stash, a second thought): no longer ticked. A file to change that is gone is not changed.
+  files.set('user.py', before)
+  await sb.filesMayHaveChanged()
+  expect(await built()).toEqual(['old'])
+  files.delete('user.py')
+  await sb.filesMayHaveChanged()
+  expect(await built()).toEqual(['old'])
+})
+
+test('a board is partly implemented until its last file is done, then settled', async () => {
+  const { sb, files, built, notices, isPartial } = await approvedThree()
+  await sb.turnEnded('t1', true)
+  expect(notices.at(-1)).toContain('partly implemented · 0 of 3 planned files done')
+  expect(await isPartial()).toBe(true)
+
+  // A later turn finishes it, with no tool the host watches: the end of the turn looks too.
+  files.set('user.py', 'changed')
+  files.set('new.py', 'x = 1')
+  files.delete('old.py')
+  await sb.turnStarted('t2')
+  await sb.turnEnded('t2', true)
+  expect(await built()).toEqual(['user', 'new', 'old'])
+
+  // Work after that, on another branch say, does not take the ticks back.
+  files.delete('new.py')
+  await sb.filesMayHaveChanged()
+  expect(await built()).toEqual(['user', 'new', 'old'])
+})
+
+test('after a restart, files are still compared with what they were on approval', async () => {
+  const first = await approvedThree()
+  await first.sb.turnEnded('t1', true)
+
+  const second = memoryHost(first.files)
+  const sb = start(second.host)
+  await sb.sessionStarted(true)
+  await sb.filesMayHaveChanged()
+  expect(await second.host.state.built.get()).toEqual([])
+  second.files.set('user.py', 'changed')
+  await sb.filesMayHaveChanged()
+  expect(await second.host.state.built.get()).toEqual(['user'])
+})
+
+/** Holds back every answer about a file until `open` is called; `asked` counts the questions. */
+function holdFiles(host: Host) {
+  const { fingerprint } = host.files
+  const held = { asked: 0, open: () => {} }
+  const opened = new Promise<void>(resolve => {
+    held.open = resolve
+  })
+  host.files.fingerprint = async (path, root) => {
+    held.asked++
+    const answer = await fingerprint(path, root)
+    await opened
+    return answer
+  }
+  return held
+}
+
+/** Lets everything that is not held back run. */
+const idle = async () => {
+  for (let i = 0; i < 50; i++) await Promise.resolve()
+}
+
+test('a second approval keeps what is done, but not a file whose draft changed', async () => {
+  const { sb, files, built, notices } = await approvedThree()
+  files.set('user.py', 'changed')
+  files.set('new.py', 'x = 1')
+  files.delete('old.py')
+  await sb.turnEnded('t1', true)
+  expect(notices.at(-1)).toContain('3 of 3')
+
+  const more = { id: 'more', path: 'more.py', change: 'add', title: 'one more', draft: '+ z = 3' }
+  await sb.callTool('present', { mode: 'patch', title: 'Deactivate users', nodes: [more] })
+  await sb.decide.approve(2, false, none)
+  expect(await built()).toEqual(['user', 'new', 'old'])
+  await sb.turnStarted('t2')
+  files.set('more.py', 'z = 3')
+  await sb.turnEnded('t2', true)
+  expect(notices.at(-1)).toContain('implementation done · 4 of 4')
+
+  const redrafted = { ...PRESENT.nodes[0], draft: '@@ 1\n  changed\n+ and more' }
+  await sb.callTool('present', { mode: 'patch', title: 'Deactivate users', nodes: [redrafted] })
+  await sb.decide.approve(3, false, none)
+  await sb.turnStarted('t3')
+  await sb.filesMayHaveChanged()
+  expect(await built()).toEqual(['new', 'old', 'more'])
+  files.set('user.py', 'changed, and more')
+  await sb.turnEnded('t3', true)
+  expect(notices.at(-1)).toContain('implementation done · 4 of 4')
+})
+
+test('the end of a turn is noticed when the check is slow', async () => {
+  const { sb, host } = await approvedThree()
+  const held = holdFiles(host)
+  const stopped = sb.turnEnded('t1', false)
+  await idle()
+  await sb.turnStarted('t2')
+  held.open()
+  await stopped
+  await sb.turnEnded('t2', true)
+  expect((await host.state.plan.get()).phase).toBe('implemented')
+})
+
+test('the end of a turn is noticed when the check fails', async () => {
+  const { sb, host } = await approvedThree()
+  host.files.fingerprint = async () => {
+    throw new Error('no disk')
+  }
+  await sb.turnEnded('t1', true)
+  expect((await host.state.plan.get()).phase).toBe('implemented')
+})
+
+test('checks asked for together are shared, and run one after the other', async () => {
+  const { sb, host, files, built } = await approvedThree()
+  const held = holdFiles(host)
+  const first = sb.filesMayHaveChanged()
+  await idle()
+  // Written once the first check has looked: the one waiting sees it.
+  files.set('user.py', 'changed')
+  const others = [1, 2, 3, 4].map(() => sb.filesMayHaveChanged())
+  await idle()
+  expect(held.asked).toBe(3)
+  held.open()
+  await Promise.all([first, ...others])
+  expect(held.asked).toBe(6)
+  expect(await built()).toEqual(['user'])
+})
+
+test('a check that never ends does not hold up the next ones for good, nor write when it does', async () => {
+  const { sb, host, files, built, advance } = await approvedThree()
+  const { fingerprint } = host.files
+  const held = holdFiles(host)
+  files.set('user.py', 'changed')
+  const stuck = sb.filesMayHaveChanged()
+  await idle()
+  host.files.fingerprint = fingerprint
+  files.set('new.py', 'x = 1')
+  const next = sb.filesMayHaveChanged()
+  await idle()
+  expect(await built()).toEqual([])
+  advance(3000)
+  await next
+  expect(await built()).toEqual(['user', 'new'])
+  held.open()
+  await stuck
+  expect(await built()).toEqual(['user', 'new'])
+})
+
+test('a check that another board or approval overtakes ticks nothing', async () => {
+  const board = await approvedThree()
+  board.files.set('user.py', 'changed')
+  const held = holdFiles(board.host)
+  const late = board.sb.filesMayHaveChanged()
+  await idle()
+  await board.sb.command('Something else')
+  held.open()
+  await late
+  expect(await board.built()).toEqual([])
+
+  const again = await approvedThree()
+  again.files.set('user.py', 'changed')
+  const { fingerprint } = again.host.files
+  const heldAgain = holdFiles(again.host)
+  const lateAgain = again.sb.filesMayHaveChanged()
+  await idle()
+  again.host.files.fingerprint = fingerprint
+  await again.sb.callTool('present', { ...THREE, title: 'Second round' })
+  await again.sb.decide.approve(2, false, none)
+  heldAgain.open()
+  await lateAgain
+  expect(await again.built()).toEqual([])
+})
+
+test('ticks stay right when the project folder moves', async () => {
+  const { sb, host, files, built } = await approvedThree()
+  files.set('user.py', 'changed')
+  await sb.filesMayHaveChanged()
+  // Nothing is there: the added file would look missing, and the deleted one deleted.
+  host.projectRoot = async () => '/project/packages/api'
+  await sb.filesMayHaveChanged()
+  expect(await built()).toEqual(['user'])
+})
+
+test('a file that cannot be read keeps its tick, on or off', async () => {
+  const { sb, files, blocked, built } = await approvedThree()
+  files.set('user.py', 'changed')
+  await sb.filesMayHaveChanged()
+  for (const path of ['user.py', 'new.py', 'old.py']) blocked.add(path)
+  await sb.filesMayHaveChanged()
+  expect(await built()).toEqual(['user'])
+})
+
+test('a follow-up is told that a board is only partly implemented', async () => {
+  const { sb, sent } = await approvedThree()
+  await sb.turnEnded('t1', true)
+  await sb.command('Another change')
+  expect(sent.at(-1)).toContain('#1 "Deactivate users": partly implemented')
+})
+
+test('a board approved before files were compared stays as it was', async () => {
+  const first = await approvedThree()
+  await first.sb.turnEnded('t1', true)
+  const path = '/boards/01-deactivate-users/plan.json'
+  const saved = JSON.parse(first.files.get(path)!)
+  delete saved.plan.baseline
+  first.files.set(path, JSON.stringify(saved))
+  first.files.set('user.py', 'changed')
+
+  const second = memoryHost(first.files)
+  const sb = start(second.host)
+  await sb.sessionStarted(true)
+  await sb.filesMayHaveChanged()
+  expect((await second.host.state.plan.get()).phase).toBe('implemented')
+  expect(await second.host.state.built.get()).toEqual([])
+  expect((await second.host.state.boards.get()).at(-1)?.isPartial).toBe(false)
 })
 
 test('a review goes from findings to checked fixes', async () => {

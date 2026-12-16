@@ -2,6 +2,7 @@
 
 import { lastRound } from '../core/board'
 import type { Host } from '../core/host'
+import { isPartlyDone } from '../core/plan'
 import type { Board } from '../core/types'
 import type { Actions, Ctx } from './context'
 import type { Elements, Theme } from './elements'
@@ -38,6 +39,7 @@ export async function readContext(
   // An earlier storyboard opened from the list is drawn from its saved copy, read-only.
   const plan = viewing?.plan ?? current
   const saved = await state.boards.get()
+  const built = await state.built.get()
   const isStarted = current.phase !== 'idle' || current.isWaiting
   const boards: Board[] = [
     ...saved.filter(b => b.seq !== current.seq),
@@ -50,6 +52,7 @@ export async function readContext(
             rounds: lastRound(current)?.n ?? 0,
             dir: '',
             kind: current.kind,
+            isPartial: isPartlyDone(current, built),
           },
         ]
       : []),
@@ -67,7 +70,7 @@ export async function readContext(
     answers: viewing?.answers ?? (await state.answers.get()),
     view,
     visited: viewing ? [] : await state.visited.get(),
-    built: viewing?.built ?? (await state.built.get()),
+    built: viewing?.built ?? built,
     act: actionsFor(viewing !== null),
     isReadOnly: viewing !== null,
     boards,

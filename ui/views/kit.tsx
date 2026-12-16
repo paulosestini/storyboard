@@ -4,10 +4,10 @@
  * the feedback bar and a row of key hints.
  */
 
-import { builtSummary } from '../../core/plan'
+import { builtSummary, isPartlyDone, undoneNodes } from '../../core/plan'
 import type { Change, NoteKind, NoteTarget } from '../../core/types'
 import { isApprovedPhase, plural } from '../../core/util'
-import { type Ctx, KIND_GLYPH, KINDS, kindHint, PHASE_LABEL, pendingNotes } from '../context'
+import { type Ctx, KIND_GLYPH, KINDS, kindHint, pendingNotes, phaseLabel } from '../context'
 import type { Tone } from '../elements'
 import { field } from '../fields'
 
@@ -18,6 +18,7 @@ export const ICON = {
   note: '●',
   todo: '◇',
   viewed: '✓',
+  done: '✓',
   focus: '▸',
   cause: '←',
   effect: '→',
@@ -182,6 +183,7 @@ export function Header(ctx: Ctx) {
   const s = steps(ctx)
   const isReview = plan.kind === 'review'
   const isApproved = isApprovedPhase(plan.phase)
+  const isPartial = isPartlyDone(plan, ctx.built)
 
   const step = (label: string, state: 'done' | 'current' | 'todo', isHere: boolean) => (
     <Text
@@ -236,7 +238,11 @@ export function Header(ctx: Ctx) {
           step(s.drafts, plan.phase === 'closed' ? 'todo' : draftsState, s.hasDrafts && !s.onFirst)
         )}
         <Text dimColor> ── </Text>
-        {step('Implement', plan.phase === 'implemented' ? 'done' : isApproved ? 'current' : 'todo', false)}
+        {step(
+          'Implement',
+          plan.phase === 'implemented' && !isPartial ? 'done' : isApproved ? 'current' : 'todo',
+          false,
+        )}
       </Box>
       {ctx.isReadOnly && (
         <Box
@@ -249,7 +255,7 @@ export function Header(ctx: Ctx) {
           columnGap={1}
         >
           <Text color={ctx.theme.info} wrap="wrap">
-            Earlier {isReview ? 'review' : 'storyboard'} · {PHASE_LABEL[plan.phase]} · read only
+            Earlier {isReview ? 'review' : 'storyboard'} · {phaseLabel(plan.phase, isPartial)} · read only
           </Text>
           <Button key="board-back" plain onPress={() => act.closeBoard()}>
             <Text color={ctx.theme.accent}>← Back{ctx.currentSeq > 0 ? ` to #${ctx.currentSeq}` : ''}</Text>
@@ -367,7 +373,8 @@ export function ActionBar(ctx: Ctx) {
   const isReview = plan.kind === 'review'
 
   if (isApprovedPhase(plan.phase)) {
-    const untouched = round.nodes.filter(n => !ctx.built.includes(n.id) && n.change !== 'delete')
+    const untouched = undoneNodes(plan, ctx.built)
+    const isPartial = isPartlyDone(plan, ctx.built)
     if (plan.phase === 'approved') {
       return (
         <Box flexDirection="column">
@@ -381,13 +388,13 @@ export function ActionBar(ctx: Ctx) {
     }
     return (
       <Box flexDirection="column">
-        {Section(ctx, 'Implementation', 'done')}
-        <Text color={ctx.theme.success}>
-          {ICON.viewed} Implemented · {builtSummary(round, ctx.built)}
+        {Section(ctx, 'Implementation', isPartial ? 'partly done' : 'done')}
+        <Text color={isPartial ? ctx.theme.warning : ctx.theme.success}>
+          {isPartial ? '● Partly implemented' : `${ICON.done} Implemented`} · {builtSummary(round, ctx.built)}
         </Text>
         {untouched.length > 0 && !ctx.isReadOnly && (
           <Text color={ctx.theme.warning}>
-            {ICON.risk} Not written: {untouched.map(n => n.path).join(', ')}. Check {ctx.agent.name}'s summary, or ask
+            {ICON.risk} Not changed: {untouched.map(n => n.path).join(', ')}. Check {ctx.agent.name}'s summary, or ask
             it to finish.
           </Text>
         )}

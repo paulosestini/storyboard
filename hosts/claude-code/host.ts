@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Host } from '../../core/host'
+import { contentHash } from '../../core/util'
 import { onBoardEvent, type UiRuntime } from '../../ui/controller'
 import { CLAUDE } from './profile'
 import { stateOf } from './state'
@@ -60,6 +61,27 @@ async function readText($: EngineInterface, path: string): Promise<string | null
   return typeof text === 'string' ? text : null
 }
 
+/** Each file's last hash, and the size and time it had then: it is read again only when those differ. */
+const hashes = new Map<string, { stamp: string; hash: string }>()
+
+async function fingerprint($: EngineInterface, path: string, root: string): Promise<string | null | undefined> {
+  try {
+    const full = path.startsWith('/') ? path : `${root}/${path}`
+    const stat = await $.fs.stat(full)
+    if (stat.kind !== 'file') return stat.kind
+    const stamp = `${stat.size}:${stat.mtimeMs}:${stat.version ?? ''}`
+    const last = hashes.get(full)
+    if (last?.stamp === stamp) return last.hash
+    const text = await readText($, full)
+    // Too large to read (4 MiB): its size and time have to do.
+    const hash = text === null ? `${stat.size}:${stat.mtimeMs}` : contentHash(text)
+    hashes.set(full, { stamp, hash })
+    return hash
+  } catch (error) {
+    return / failed: (ENOENT|ENOTDIR)$/.test(String(error)) ? null : undefined
+  }
+}
+
 export function hostOf($: EngineInterface, uiRuntime: UiRuntime): Host {
   const { core, ui } = stateOf($)
   return {
@@ -70,6 +92,7 @@ export function hostOf($: EngineInterface, uiRuntime: UiRuntime): Host {
       // Claude had called Read: without this, a path in a tool call reads what Claude may not.
       readForAgent: async path => ((await mayRead($, path)) ? readText($, path) : null),
       read: path => readText($, path),
+      fingerprint: (path, root) => fingerprint($, path, root),
       write: async (path, text) => {
         await $.fs.write(path, text)
       },
@@ -77,6 +100,7 @@ export function hostOf($: EngineInterface, uiRuntime: UiRuntime): Host {
       folders: async path => (await $.fs.list(path)).filter(entry => entry.kind === 'dir').map(entry => entry.name),
     },
     sessionId: () => $.session.id(),
+    projectRoot: () => $.session.root(),
     storageRoot: () => sessionRoot($),
     // Sent from a timer, so it runs after the hook that asked has returned: a `command.run`
     // hook may not submit a prompt itself, since the prompt would wait on the command's own run.

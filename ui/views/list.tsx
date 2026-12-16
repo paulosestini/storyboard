@@ -4,7 +4,7 @@
  * looked up while a follow-up is planned.
  */
 import type { Phase } from '../../core/types'
-import { type Ctx, PHASE_LABEL } from '../context'
+import { type Ctx, phaseLabel } from '../context'
 import type { Tone } from '../elements'
 import { homeScreen } from '../view'
 import { FullToggle, Hints, ICON, Section } from './kit'
@@ -47,7 +47,7 @@ export function ListView(ctx: Ctx) {
       {boards.map(b => {
         const isCurrent = b.seq === ctx.currentSeq
         const isShown = b.seq === shown
-        const tone = PHASE_TONE[b.phase]
+        const tone = b.isPartial ? 'warning' : PHASE_TONE[b.phase]
         return (
           <Button key={`board:${b.seq}`} plain onPress={() => act.openBoard(b.seq)}>
             <Box flexDirection="row" columnGap={1}>
@@ -62,8 +62,8 @@ export function ListView(ctx: Ctx) {
                 </Text>
               </Box>
               <Text color={tone && ctx.theme[tone]}>
-                {b.phase === 'implemented' ? `${ICON.viewed} ` : ''}
-                {PHASE_LABEL[b.phase]}
+                {b.phase === 'implemented' && !b.isPartial ? `${ICON.viewed} ` : ''}
+                {phaseLabel(b.phase, b.isPartial)}
               </Text>
               {b.rounds > 0 && (
                 <Text dimColor>

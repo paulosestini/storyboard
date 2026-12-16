@@ -23,5 +23,17 @@ export function findingWhere(f: { path: string; line: number; endLine?: number }
   return `${f.path}:${f.line}${f.endLine && f.endLine > f.line ? `${dash}${f.endLine}` : ''}`
 }
 
+/** A short hash of a text, to tell whether it changed. Not for security. */
+export function contentHash(text: string): string {
+  let a = 0xdeadbeef
+  let b = 0x41c6ce57
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    a = Math.imul(a ^ c, 2654435761)
+    b = Math.imul(b ^ c, 1597334677)
+  }
+  return `${text.length}:${(a >>> 0).toString(16)}:${(b >>> 0).toString(16)}`
+}
+
 /** A diagram node's label, or its id. */
 export const nodeLabel = (d: Diagram, id: string) => d.nodes.find(n => n.id === id)?.label ?? id

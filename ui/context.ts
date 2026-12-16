@@ -97,7 +97,7 @@ export type Ctx = {
 }
 
 /** How a storyboard's phase reads in the list. */
-export const PHASE_LABEL: Record<Phase, string> = {
+const PHASE_LABEL: Record<Phase, string> = {
   idle: 'starting',
   clarify: 'questions',
   triage: 'findings',
@@ -106,6 +106,8 @@ export const PHASE_LABEL: Record<Phase, string> = {
   approved: 'implementing',
   implemented: 'implemented',
 }
+
+export const phaseLabel = (phase: Phase, isPartial = false) => (isPartial ? 'partly implemented' : PHASE_LABEL[phase])
 
 export const KINDS: NoteKind[] = ['comment', 'question', 'change', 'elaborate']
 

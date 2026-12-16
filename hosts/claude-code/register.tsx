@@ -44,8 +44,8 @@ const TERMINAL_ONLY =
 const toolNamed = (name: ToolName) => ({ tool: new RegExp(`^${CLAUDE.tool(name)}$`) })
 const inputOf = (e: unknown) => e as ToolInput
 
-/** Claude Code's tools that start an agent or write a file: the only ones of its own the plugin watches. */
-const WATCHED = /^(Agent|Task|Edit|Write|MultiEdit|NotebookEdit)$/
+/** Claude Code's tools that start an agent or can write a file: the only ones of its own the plugin watches. */
+const WATCHED = /^(Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit)$/
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -98,10 +98,11 @@ export const register: Register = on => {
       return next(e)
     }
     const result = await next(e)
-    if (result.deny !== undefined || result.isError) return result
-    const path = String(args.file_path ?? args.notebook_path ?? '')
-    if (path) await connect($).sb.fileWritten(path)
+    // A command that failed may have written files before it did.
+    if (result.deny !== undefined) return result
+    await connect($).sb.filesMayHaveChanged()
     return result
+    // A failed check leaves the call as it was: once the tool has run, `next(e)` here only repeats its result.
   }).catch(($, e, next) => next(e))
 
   on('turn.start', async ($, e, next) => {

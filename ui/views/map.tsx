@@ -1,5 +1,6 @@
 import { type MapRow, mapRows } from '../../core/plan'
 import type { DraftNode } from '../../core/types'
+import { isApprovedPhase } from '../../core/util'
 import { type Ctx, notesOnNode } from '../context'
 import { type TreeRow, treeRows } from '../tree'
 import type { FilesAs } from '../view'
@@ -18,6 +19,7 @@ export function FilesSection(ctx: Ctx, focus: string[]) {
   const isTree = ctx.view.filesAs === 'tree'
   const isFocused = (id: string) => focus.includes(id)
   const changed = new Set(round.changedIds)
+  const isApproved = isApprovedPhase(ctx.plan.phase)
   const meta = `${round.nodes.length} file${round.nodes.length === 1 ? '' : 's'}${round.diagrams.length ? ` · ${round.diagrams.length} diagram${round.diagrams.length === 1 ? '' : 's'}` : ''}`
 
   const marks = (id: string, notes: number) => (
@@ -35,8 +37,8 @@ export function FilesSection(ctx: Ctx, focus: string[]) {
           changed
         </Text>
       )}
-      {ctx.built.includes(id) && <Text color={ctx.theme.success}> built</Text>}
-      {ctx.visited.includes(id) && <Text dimColor> {ICON.viewed}</Text>}
+      {ctx.built.includes(id) && <Text color={ctx.theme.success}> {ICON.done} done</Text>}
+      {!isApproved && ctx.visited.includes(id) && <Text dimColor> {ICON.viewed}</Text>}
     </Text>
   )
 
@@ -99,7 +101,7 @@ export function FilesSection(ctx: Ctx, focus: string[]) {
       {round.nodes.length > 0 && ViewPicker(ctx)}
       <Text dimColor wrap="truncate-end">
         {ICON.focus} in this chapter{isTree ? '' : ' · arrows: change drives change'} · {ICON.note} notes ·{' '}
-        {ICON.viewed} viewed
+        {isApproved ? `${ICON.done} done` : `${ICON.viewed} viewed`}
       </Text>
 
       {round.diagrams.map(d =>

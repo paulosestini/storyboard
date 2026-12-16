@@ -43,6 +43,9 @@ export const EMPTY_PLAN: Plan = {
   kind: 'plan',
   review: null,
   verdicts: [],
+  baseline: null,
+  approvedRoot: '',
+  approvedDrafts: {},
 }
 
 // ---------- reading the model's input loosely ----------
@@ -639,7 +642,17 @@ export function nextNoteId(notes: Note[]): string {
   return `n${max + 1}`
 }
 
-/** `3 of 4 planned files written`: how much of the approved round is written. */
+/** `3 of 4 planned files done`: how much of the approved round is on disk. */
 export function builtSummary(round: Round, built: string[]): string {
-  return `${round.nodes.filter(n => built.includes(n.id)).length} of ${round.nodes.length} planned files written`
+  return `${round.nodes.filter(n => built.includes(n.id)).length} of ${round.nodes.length} planned files done`
 }
+
+/** Planned files not done yet. Boards with no baseline never tracked deletions: those are left out. */
+export function undoneNodes(plan: Plan, built: string[]): DraftNode[] {
+  const nodes = plan.rounds[plan.rounds.length - 1]?.nodes ?? []
+  return nodes.filter(n => !built.includes(n.id) && (plan.baseline !== null || n.change !== 'delete'))
+}
+
+/** The agent finished its turn with planned files still as they were. Unknown, so false, without a baseline. */
+export const isPartlyDone = (plan: Plan, built: string[]) =>
+  plan.phase === 'implemented' && plan.baseline !== null && undoneNodes(plan, built).length > 0

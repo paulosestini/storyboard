@@ -6,6 +6,10 @@
 import type { AgentProfile } from '../agent'
 import type { BoardEvent, Host, Slot } from '../host'
 import { EMPTY_PLAN } from '../plan'
+import { contentHash } from '../util'
+
+/** The project's folder, unless a test moves it. */
+const PROJECT = '/project'
 
 export const ROBO: AgentProfile = {
   name: 'Robo',
@@ -53,6 +57,12 @@ export function memoryHost(files = new Map<string, string>(), agent: AgentProfil
     files: {
       readForAgent: async path => (blocked.has(path) ? null : (files.get(path) ?? null)),
       read: async path => files.get(path) ?? null,
+      // The project's files are kept by their path alone; those of any other folder by their whole path.
+      fingerprint: async (path, root) => {
+        if (blocked.has(path)) return undefined
+        const text = files.get(root === PROJECT ? path : `${root}/${path}`)
+        return text === undefined ? null : contentHash(text)
+      },
       write: async (path, text) => {
         files.set(path, text)
       },
@@ -63,6 +73,7 @@ export function memoryHost(files = new Map<string, string>(), agent: AgentProfil
       },
     },
     sessionId: async () => 'session',
+    projectRoot: async () => PROJECT,
     storageRoot: async () => '/boards',
     send: text => {
       sent.push(text)

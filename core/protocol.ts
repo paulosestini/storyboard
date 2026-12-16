@@ -31,7 +31,7 @@ export function earlierBoards(boards: Board[]): string {
         ? `approved plan: \`${b.dir}/approved-plan.md\``
         : `files: \`${b.dir}/\``
       : ''
-    return `- #${b.seq} ${b.kind === 'review' ? 'review ' : ''}"${b.title}": ${b.phase}${b.rounds ? `, ${b.rounds} round(s)` : ''}${where ? `; ${where}` : ''}`
+    return `- #${b.seq} ${b.kind === 'review' ? 'review ' : ''}"${b.title}": ${b.isPartial ? 'partly implemented' : b.phase}${b.rounds ? `, ${b.rounds} round(s)` : ''}${where ? `; ${where}` : ''}`
   })
   return `
 

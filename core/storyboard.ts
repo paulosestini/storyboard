@@ -10,7 +10,6 @@ import {
   loadBoard,
   nextSeq,
   persistNow,
-  persistSoon,
   type Runtime,
   restore,
   resumeContext,
@@ -19,11 +18,12 @@ import { callTool, type ToolInput } from './calls'
 import { decisions } from './decide'
 import type { Host } from './host'
 import { oneLine } from './input'
-import { builtSummary, EMPTY_PLAN } from './plan'
+import { builtSummary, EMPTY_PLAN, isPartlyDone } from './plan'
+import { checkFiles } from './progress'
 import { protocol, reviewProtocol } from './protocol'
 import { loadAll } from './storage'
 import type { BoardKind, Plan } from './types'
-import { isApprovedPhase, isFinished } from './util'
+import { isFinished } from './util'
 
 /** The command's answer: `text` for the user, `context` for the agent. */
 export type CommandReply = { text: string; context?: string[] }
@@ -140,25 +140,32 @@ export function storyboard(host: Host, rt: Runtime) {
 
     /** A main turn ends; `isAnswer` is false when it was stopped or failed. */
     turnEnded: async (turnId: string | undefined, isAnswer: boolean) => {
-      if (turnId !== rt.watchedTurn) return
-      rt.watchedTurn = undefined
-      const plan = await state.plan.get()
+      // Before anything is awaited: the next turn may start while the files are read.
+      const isWatched = turnId === rt.watchedTurn
+      if (isWatched) rt.watchedTurn = undefined
       // The agent answered without a Storyboard tool (a clean review, a reply in the chat):
       // the board stops waiting, so Send, Submit and Approve work again.
-      if (plan.isWaiting) {
+      if (isWatched && (await state.plan.get()).isWaiting) {
         await state.plan.update(p => ({ ...p, isWaiting: false }))
         await persistNow(host)
         host.status(null)
         host.notify(`Storyboard: ${agent.name} answered in the transcript; the pane is unchanged.`)
         return
       }
+      // A check that fails costs ticks, which the next one puts right, not the end of the turn.
+      await checkFiles(host, rt).catch(() => {})
+      if (!isWatched) return
+      const plan = await state.plan.get()
       if (plan.phase !== 'approved') return
       if (!isAnswer) return host.status(`Storyboard: implementation stopped; ask ${agent.name} to continue`)
+      const implemented: Plan = { ...plan, phase: 'implemented' }
       await state.plan.update((p): Plan => ({ ...p, phase: 'implemented' }))
       await persistNow(host)
       host.status(null)
       const round = lastRound(plan)
-      host.notify(`Storyboard: implementation done${round ? ` · ${builtSummary(round, await state.built.get())}` : ''}`)
+      const built = await state.built.get()
+      const outcome = isPartlyDone(implemented, built) ? 'partly implemented' : 'implementation done'
+      host.notify(`Storyboard: ${outcome}${round ? ` · ${builtSummary(round, built)}` : ''}`)
     },
 
     /** The agent started a subagent: listed while a review runs, so the user sees progress. */
@@ -168,16 +175,7 @@ export function storyboard(host: Host, rt: Runtime) {
         await state.agents.update(list => [...list, oneLine(label)])
     },
 
-    /** The agent wrote a file: after approval, the planned file is ticked off. */
-    fileWritten: async (path: string) => {
-      const plan = await state.plan.get()
-      if (!isApprovedPhase(plan.phase)) return
-      const node = lastRound(plan)?.nodes.find(
-        n => path === n.path || path.endsWith(`/${n.path.replace(/^\.?\//, '')}`),
-      )
-      if (!node) return
-      await state.built.update(list => (list.includes(node.id) ? list : [...list, node.id]))
-      persistSoon(host, rt)
-    },
+    /** The agent ran something that can write files: after approval, the planned ones that changed are ticked off. */
+    filesMayHaveChanged: () => checkFiles(host, rt),
   }
 }

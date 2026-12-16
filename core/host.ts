@@ -16,7 +16,7 @@ export type CoreState = {
   notes: Note[]
   answers: Saved['answers']
   triage: { [findingId: string]: Triage }
-  /** Planned files written so far, by node id. */
+  /** Planned files that differ from what they were on approval, by node id; worked out again on each check. */
   built: string[]
   /** Drafts and diagrams the user opened this round. */
   visited: string[]
@@ -50,6 +50,14 @@ export type Host = {
      * may not read without asking, as it does for one that cannot be read.
      */
     readForAgent(path: string): Promise<string | null>
+    /**
+     * Something that differs when the file's content does, as one plain line: it is saved with
+     * the plan. Null when there is no such file, undefined when that cannot be told (no
+     * permission, a disk error). A relative path starts from `root`. Never shown to the agent,
+     * so it is not held to what the agent may read. Asked after every tool call that can
+     * write, for each planned file: it should be cheap for a file left alone.
+     */
+    fingerprint(path: string, root: string): Promise<string | null | undefined>
     /** A file under `storageRoot`; null when it cannot be read. */
     read(path: string): Promise<string | null>
     write(path: string, text: string): Promise<void>
@@ -58,6 +66,8 @@ export type Host = {
     folders(path: string): Promise<string[]>
   }
   sessionId(): Promise<string>
+  /** The project's folder now, absolute. Not the shell's: that one moves with each `cd`. */
+  projectRoot(): Promise<string>
   /** Where this session's storyboards are saved; null where nothing is kept. */
   storageRoot(): Promise<string | null>
   /** Sends text to the agent as its next turn. */

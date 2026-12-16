@@ -4,7 +4,7 @@
  */
 import type { Host } from './host'
 import { cleanInput, oneLine } from './input'
-import { EMPTY_PLAN } from './plan'
+import { EMPTY_PLAN, isPartlyDone } from './plan'
 import { isSaved } from './saved'
 import type { Board, Plan, Saved } from './types'
 
@@ -65,7 +65,7 @@ export async function loadAll(host: Host, onDamaged: (folder: string) => void = 
   return all.sort((a, b) => a.plan.seq - b.plan.seq)
 }
 
-export async function boardOf(host: Host, plan: Plan): Promise<Board> {
+export async function boardOf(host: Host, plan: Plan, built: string[]): Promise<Board> {
   return {
     seq: plan.seq,
     title: oneLine(plan.title || plan.request.slice(0, 40)),
@@ -73,5 +73,6 @@ export async function boardOf(host: Host, plan: Plan): Promise<Board> {
     rounds: plan.rounds[plan.rounds.length - 1]?.n ?? 0,
     dir: (await planDir(host, plan)) ?? '',
     kind: plan.kind ?? 'plan',
+    isPartial: isPartlyDone(plan, built),
   }
 }

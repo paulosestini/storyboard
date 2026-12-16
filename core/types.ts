@@ -160,6 +160,9 @@ export type Triage = {
 
 export type Verdict = { id: string; status: 'resolved' | 'open'; note: string }
 
+/** Planned files' fingerprints by node id; null for a file that was not there, none for one that could not be told. */
+export type Baseline = { [nodeId: string]: string | null }
+
 export type Plan = {
   /** The session the plan belongs to: its storyboards live in that session's folder. */
   sessionId: string
@@ -179,6 +182,12 @@ export type Plan = {
   review: Review | null
   /** After a review's fixes are implemented: the agent's check of each finding. */
   verdicts: Verdict[]
+  /** The planned files as they were on approval; null before it, and on boards approved before this was kept. */
+  baseline: Baseline | null
+  /** The project's folder on approval, where the planned paths start from; '' when it was not kept. */
+  approvedRoot: string
+  /** A hash of each file's draft as approved, by node id: what a later approval compares with. */
+  approvedDrafts: { [nodeId: string]: string }
 }
 
 export type NoteKind = 'comment' | 'question' | 'change' | 'elaborate'
@@ -210,4 +219,13 @@ export type Saved = {
 }
 
 /** One line of the session's storyboard list. */
-export type Board = { seq: number; title: string; phase: Phase; rounds: number; dir: string; kind: BoardKind }
+export type Board = {
+  seq: number
+  title: string
+  phase: Phase
+  rounds: number
+  dir: string
+  kind: BoardKind
+  /** Implemented, with planned files still unchanged. */
+  isPartial: boolean
+}

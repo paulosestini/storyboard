@@ -19,9 +19,21 @@ export type Runtime = {
   saveTimer: Timer | null
   /** Something is being sent to the agent: a second press, before the first is done, sends nothing. */
   isSending: boolean
+  /** The check of the planned files that started last, and the one waiting for it to end. */
+  check: Promise<void>
+  nextCheck: Promise<void> | null
+  /** Goes up with each check, approval and board loaded: a check that is no longer the latest writes nothing. */
+  checkCount: number
 }
 
-export const createRuntime = (): Runtime => ({ watchedTurn: undefined, saveTimer: null, isSending: false })
+export const createRuntime = (): Runtime => ({
+  watchedTurn: undefined,
+  saveTimer: null,
+  isSending: false,
+  check: Promise.resolve(),
+  nextCheck: null,
+  checkCount: 0,
+})
 
 export const EMPTY_SAVED: Saved = { plan: EMPTY_PLAN, notes: [], answers: {}, built: [], triage: {} }
 
@@ -39,7 +51,7 @@ export async function persistNow(host: Host) {
     built: await state.built.get(),
     triage: await state.triage.get(),
   })
-  const board = await boardOf(host, plan)
+  const board = await boardOf(host, plan, await state.built.get())
   await state.boards.update(list => [...list.filter(b => b.seq !== board.seq), board].sort((a, b) => a.seq - b.seq))
 }
 
@@ -58,6 +70,7 @@ export async function loadBoard(host: Host, rt: Runtime, saved: Saved, event: Bo
   rt.saveTimer?.cancel()
   rt.saveTimer = null
   rt.watchedTurn = undefined
+  rt.checkCount++
   await state.plan.update(() => saved.plan)
   await state.notes.update(() => saved.notes)
   await state.answers.update(() => saved.answers)
@@ -76,7 +89,7 @@ export async function restore(host: Host, rt: Runtime): Promise<Saved | null> {
     host.notify(`Storyboard could not read ${damaged.join(', ')}: left out of the list, its files are untouched.`)
   }
   const boards: Board[] = []
-  for (const saved of all) boards.push(await boardOf(host, saved.plan))
+  for (const saved of all) boards.push(await boardOf(host, saved.plan, saved.built))
   await host.state.boards.update(() => boards)
   const loaded = all[all.length - 1]
   if (!loaded) {

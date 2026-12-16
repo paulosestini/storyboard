@@ -139,6 +139,9 @@ const saved = shape({
     kind: oneOf('plan', 'review'),
     review: orNull(review),
     verdicts: list(shape({ id: text, status: oneOf('resolved', 'open'), note: text })),
+    baseline: maybe(orNull(dict(orNull(text)))),
+    approvedRoot: maybe(text),
+    approvedDrafts: maybe(dict(text)),
   }),
   notes: list(
     shape({
